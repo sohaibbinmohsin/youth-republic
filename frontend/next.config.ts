@@ -7,6 +7,15 @@ const nextConfig: NextConfig = {
   // page already waits on the same read to render, so this does not add a
   // second fetch.
   htmlLimitedBots: /.*/,
+  // The share-card route reads these with fs. The tracer misses them when the
+  // path is built dynamically, and the function then 500s on every drive.
+  outputFileTracingIncludes: {
+    "/opportunities/[id]/og/[revision]": [
+      "./lib/og/fonts/**/*",
+      "./lib/og/last-resort-card.jpg",
+      "./public/assets/youth-republic-logo.png",
+    ],
+  },
   // Pin the workspace root so Turbopack doesn't walk up to the stray
   // package-lock.json in ~/Developer/rizq, outside this repo.
   turbopack: { root: path.resolve(__dirname) },

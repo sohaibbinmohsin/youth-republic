@@ -4,7 +4,7 @@
 import sharp from "sharp";
 import { describe, expect, it, vi } from "vitest";
 import { OG_IMAGE_HEIGHT, OG_IMAGE_WIDTH, type ShareDrive } from "./shareCard";
-import { renderShareImage } from "./renderShareImage";
+import { renderFallbackShareImage, renderShareImage } from "./renderShareImage";
 
 async function imageSize(bytes: Uint8Array): Promise<{ width: number; height: number; format: string }> {
   const meta = await sharp(Buffer.from(bytes)).metadata();
@@ -68,6 +68,61 @@ describe("renderShareImage", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
     expect(blocked.usedCover).toBe(false);
     expect(Buffer.from(withCover.bytes).equals(Buffer.from(blocked.bytes))).toBe(false);
+  });
+
+  it("renders a real cover and the default cover as 1200x630 cards", async () => {
+    const webp = await sharp({
+      create: { width: 640, height: 360, channels: 3, background: { r: 220, g: 40, b: 70 } },
+    })
+      .webp()
+      .toBuffer();
+    const fetchImpl = vi.fn(async () => new Response(webp, {
+      status: 200,
+      headers: { "content-type": "image/webp" },
+    }));
+
+    const withCover = await renderShareImage(
+      {
+        ...base,
+        name: "FUNFAIR",
+        description: "Volunteers will setup stalls and earn money by fixing specific profit",
+        coverImageUrl: "https://yr-assets.themohsinproject.org/opportunity_covers/funfair/cover.webp",
+      },
+      { fetch: fetchImpl },
+    );
+    const withDefault = await renderShareImage(
+      { ...base, coverImageUrl: null, type: "community" },
+      { fetch: fetchImpl },
+    );
+
+    expect(withCover.usedCover).toBe(true);
+    expect(withDefault.usedCover).toBe(false);
+    expect(await imageSize(withCover.bytes)).toEqual({
+      width: OG_IMAGE_WIDTH,
+      height: OG_IMAGE_HEIGHT,
+      format: "jpeg",
+    });
+    expect(await imageSize(withDefault.bytes)).toEqual({
+      width: OG_IMAGE_WIDTH,
+      height: OG_IMAGE_HEIGHT,
+      format: "jpeg",
+    });
+    expect(Buffer.from(withCover.bytes).equals(Buffer.from(withDefault.bytes))).toBe(false);
+    expect(fetchImpl).toHaveBeenCalledOnce();
+  });
+
+  it("renders a default-cover card when asked for the safe fallback", async () => {
+    const rendered = await renderFallbackShareImage({
+      ...base,
+      coverImageUrl: "https://yr-assets.themohsinproject.org/opportunity_covers/a/b.webp",
+    });
+    expect(rendered.fallback).toBe(true);
+    expect(rendered.usedCover).toBe(false);
+    expect(await imageSize(rendered.bytes)).toEqual({
+      width: OG_IMAGE_WIDTH,
+      height: OG_IMAGE_HEIGHT,
+      format: "jpeg",
+    });
   });
 
   it("falls back to the default cover when the cover request fails", async () => {
