@@ -1,7 +1,7 @@
 import { assert, assertEquals } from "https://deno.land/std@0.224.0/assert/mod.ts";
 
 const sql = await Deno.readTextFile(
-  new URL("../../migrations/0033_volunteer_impersonation_log.sql", import.meta.url),
+  new URL("../../migrations/0034_volunteer_impersonation_log.sql", import.meta.url),
 );
 
 Deno.test("volunteer_impersonation_log migration records the view-as audit and no secrets", () => {
