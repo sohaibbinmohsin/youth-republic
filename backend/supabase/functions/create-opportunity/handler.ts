@@ -46,6 +46,7 @@ export async function createOpportunity(
     organization_id: input.organizationId,
     name: input.name,
     chapter_id: input.chapterId ?? null,
+    created_by: staffClaims.staffId,
     type: input.type,
     description: input.description ?? null,
     location,

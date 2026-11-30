@@ -1,6 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
-import { readScopeChapterIds } from "../_shared/opportunityChapter.ts";
+import { opportunityListScope } from "../_shared/opportunityChapter.ts";
 import { getOpportunityTier, isClosingSoon } from "../_shared/opportunityStatus.ts";
 
 export interface ListOpportunitiesInput {
@@ -82,10 +82,31 @@ interface QueryScope {
   organizationId?: string;
   // Staff callers see deactivated opportunities; public callers never do.
   includeDeactivated: boolean;
-  // Staff chapter read-scope: when set, results are confined to these chapters.
+  // Staff chapter scope. When set, results are these chapters plus, when
+  // createdByStaffId is set, drives that staff member created.
   chapterIds?: string[] | null;
+  createdByStaffId?: string | null;
   // Public callers never see draft opportunities.
   excludeDrafts?: boolean;
+}
+
+// Chapter-scoped staff see their chapters' drives and drives they created
+// (including org-wide ones, whose chapter_id is null and so fail an `in` filter).
+function restrictToCallerChapters<T>(query: T, scope: QueryScope): T {
+  const ids = scope.chapterIds?.filter((id) => id.length > 0) ?? null;
+  if (!ids) return query;
+  const q = query as {
+    in: (col: string, vals: string[]) => T;
+    eq: (col: string, val: string) => T;
+    or: (expr: string) => T;
+  };
+  const own = scope.createdByStaffId;
+  if (ids.length > 0 && own) {
+    return q.or(`chapter_id.in.(${ids.join(",")}),created_by.eq.${own}`);
+  }
+  if (ids.length > 0) return q.in("chapter_id", ids);
+  if (own) return q.eq("created_by", own);
+  return query;
 }
 
 function toCard(o: Record<string, unknown>, filledCount: number): OpportunityCard {
@@ -152,7 +173,7 @@ async function computeFacets(
   // active type/city/search/status filters.
   let facetQuery = supabase.from("opportunities").select("location, organization_id, status_override");
   if (scope.organizationId) facetQuery = facetQuery.eq("organization_id", scope.organizationId);
-  if (scope.chapterIds) facetQuery = facetQuery.in("chapter_id", scope.chapterIds);
+  facetQuery = restrictToCallerChapters(facetQuery, scope);
   if (!scope.includeDeactivated) facetQuery = facetQuery.is("deactivated_at", null);
   const { data, error } = await facetQuery;
   if (error) throw error;
@@ -188,7 +209,7 @@ async function runOpportunityQuery(
 
   let query = supabase.from("opportunities").select(CARD_SELECT, { count: "exact" });
   if (scope.organizationId) query = query.eq("organization_id", scope.organizationId);
-  if (scope.chapterIds) query = query.in("chapter_id", scope.chapterIds);
+  query = restrictToCallerChapters(query, scope);
   if (!scope.includeDeactivated) query = query.is("deactivated_at", null);
   if (input.type) query = query.eq("type", input.type);
   if (typeof input.online === "boolean") query = query.eq("is_online", input.online);
@@ -276,20 +297,25 @@ export function listOpportunitiesPublic(
   });
 }
 
-// Staff variant: org-scoped, sees deactivated opportunities. Requires
-// opportunities:read for the target org.
+// Staff variant: org-scoped, sees deactivated opportunities.
+// opportunities:read or opportunities:write is enough. The live Chapter Lead
+// role (platform migration 0018 renamed Operations Lead and only added
+// chapters permissions) still has write without read, and ZahraOS opens this
+// board for write. Requiring read rejected every one of those tokens.
 export async function listOpportunities(
   supabase: SupabaseClient,
   staffClaims: StaffClaims,
   input: ListOpportunitiesInput,
 ): Promise<ListOpportunitiesResult> {
-  if (!staffHasPermission(staffClaims, input.organizationId ?? "", "youth-republic", "opportunities:read")) {
-    throw new Error("forbidden");
-  }
-  const chapterIds = readScopeChapterIds(staffClaims, input.organizationId ?? "", "opportunities:read");
+  const organizationId = input.organizationId ?? "";
+  const canList = staffHasPermission(staffClaims, organizationId, "youth-republic", "opportunities:read")
+    || staffHasPermission(staffClaims, organizationId, "youth-republic", "opportunities:write");
+  if (!canList) throw new Error("forbidden");
+  const scope = opportunityListScope(staffClaims, organizationId);
   return await runOpportunityQuery(supabase, input, {
     organizationId: input.organizationId,
     includeDeactivated: true,
-    chapterIds,
+    chapterIds: scope.chapterIds,
+    createdByStaffId: scope.createdByStaffId,
   });
 }

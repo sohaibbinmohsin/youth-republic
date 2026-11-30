@@ -1,0 +1,44 @@
+name: Backfill opportunity created_by
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run previews rows that would change. apply writes created_by.
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+
+jobs:
+  backfill:
+    name: ${{ inputs.mode }} opportunity created_by
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install psql
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run backfill
+        env:
+          SUPABASE_POOLER_URL: ${{ secrets.SUPABASE_POOLER_URL }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_POOLER_URL}" ]; then
+            echo "::error::GitHub Actions secret SUPABASE_POOLER_URL is not set."
+            exit 1
+          fi
+          if [ "$MODE" = "apply" ]; then
+            echo "Applying opportunities.created_by backfill..."
+            psql "$SUPABASE_POOLER_URL" -v ON_ERROR_STOP=1 -v apply=1 \
+              -f backend/supabase/scripts/backfill-opportunity-created-by.sql
+          else
+            echo "Dry run: listing drives that would get created_by. No rows are updated."
+            psql "$SUPABASE_POOLER_URL" -v ON_ERROR_STOP=1 \
+              -f backend/supabase/scripts/backfill-opportunity-created-by.sql
+          fi
