@@ -11,21 +11,17 @@ import { LiveIndicator } from "@/components/LiveIndicator";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { isDisplayableLogo } from "@/lib/orgLogo";
 import { DuotoneArt, getOrgConfig } from "@/components/DuotoneArt";
-import {
-  type OpportunityDetailRow,
-} from "@/lib/opportunityData";
 import { fetchOpportunityServer as fetchOpportunity } from "@/lib/opportunityDataServer";
 import { ApplyHint } from "@/components/ApplyHint";
+import { buildOpportunityShareMetadata, getPublicSiteUrl, toShareDrive } from "@/lib/og/shareCard";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
   const opp = await fetchOpportunity(id);
   if (!opp) return {};
 
-  return {
-    title: `${opp.name} | Youth Republic`,
-    description: opp.description ?? `Volunteer drive: ${opp.name}`,
-  };
+  // Server-rendered into the document <head>. Crawlers do not need JS.
+  return buildOpportunityShareMetadata(toShareDrive(opp), getPublicSiteUrl());
 }
 
 // No cookies / no auth read here, so the route is static and served from

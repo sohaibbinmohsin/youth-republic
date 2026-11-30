@@ -1,0 +1,277 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { ImageResponse } from "next/og";
+import sharp from "sharp";
+import { getOrgConfig } from "@/components/DuotoneArt";
+import { buildDefaultCoverSvg, defaultCoverTheme } from "./defaultCover";
+import {
+  CARD_DESCRIPTION_LIMIT,
+  CARD_TITLE_LIMIT,
+  isFetchableCoverUrl,
+  OG_IMAGE_HEIGHT,
+  OG_IMAGE_WIDTH,
+  shareDescription,
+  truncateClean,
+  type ShareDrive,
+} from "./shareCard";
+
+const MAX_COVER_BYTES = 5 * 1024 * 1024;
+
+export interface RenderedShareImage {
+  bytes: Uint8Array;
+  usedCover: boolean;
+}
+
+interface Assets {
+  oswald: ArrayBuffer;
+  jost: ArrayBuffer;
+  logoSrc: string;
+  logoWidth: number;
+  logoHeight: number;
+}
+
+let assetsPromise: Promise<Assets> | null = null;
+
+function toArrayBuffer(buf: Buffer): ArrayBuffer {
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+}
+
+async function readAsset(...segments: string[]): Promise<Buffer> {
+  const candidates = [
+    path.join(process.cwd(), ...segments),
+    path.join(process.cwd(), "frontend", ...segments),
+  ];
+  let last: unknown;
+  for (const candidate of candidates) {
+    try {
+      return await readFile(candidate);
+    } catch (err) {
+      last = err;
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+  }
+  throw last instanceof Error ? last : new Error(`Missing asset ${segments.join("/")}`);
+}
+
+function loadAssets(): Promise<Assets> {
+  assetsPromise ??= (async () => {
+    const [oswald, jost, logo] = await Promise.all([
+      readAsset("lib/og/fonts/Oswald-Bold.ttf"),
+      readAsset("lib/og/fonts/Jost-Medium.ttf"),
+      readAsset("public/assets/youth-republic-logo.png"),
+    ]);
+    const logoHeight = 52;
+    const meta = await sharp(logo).metadata();
+    const logoWidth = Math.round(((meta.width ?? 326) / (meta.height ?? 118)) * logoHeight);
+    return {
+      oswald: toArrayBuffer(oswald),
+      jost: toArrayBuffer(jost),
+      logoSrc: `data:image/png;base64,${logo.toString("base64")}`,
+      logoWidth,
+      logoHeight,
+    };
+  })().catch((err: unknown) => {
+    assetsPromise = null;
+    throw err;
+  });
+  return assetsPromise;
+}
+
+async function readLimited(response: Response): Promise<Buffer> {
+  const declared = Number(response.headers.get("content-length") || 0);
+  if (Number.isFinite(declared) && declared > MAX_COVER_BYTES) {
+    throw new Error("cover_too_large");
+  }
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (bytes.length > MAX_COVER_BYTES) throw new Error("cover_too_large");
+  return bytes;
+}
+
+async function coverToPng(bytes: Buffer): Promise<Buffer> {
+  return sharp(bytes, { failOn: "error", limitInputPixels: 40_000_000 })
+    .rotate()
+    .resize(OG_IMAGE_WIDTH, OG_IMAGE_HEIGHT, { fit: "cover", position: "centre" })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+}
+
+async function loadCoverPng(url: string, fetchImpl: typeof fetch): Promise<Buffer | null> {
+  try {
+    const response = await fetchImpl(url, {
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType && !contentType.toLowerCase().startsWith("image/")) return null;
+    return await coverToPng(await readLimited(response));
+  } catch {
+    return null;
+  }
+}
+
+async function defaultCoverPng(type: string | null): Promise<Buffer> {
+  const svg = buildDefaultCoverSvg(type);
+  return sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
+}
+
+function cardElement(input: {
+  backgroundSrc: string;
+  logoSrc: string;
+  logoWidth: number;
+  logoHeight: number;
+  title: string;
+  description: string;
+  monogram: string | null;
+  monogramColor: string;
+}) {
+  return (
+    <div
+      style={{
+        width: OG_IMAGE_WIDTH,
+        height: OG_IMAGE_HEIGHT,
+        display: "flex",
+        position: "relative",
+        background: "#1c1915",
+      }}
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element -- Satori paints <img>; next/image does not run here. */}
+      <img
+        src={input.backgroundSrc}
+        width={OG_IMAGE_WIDTH}
+        height={OG_IMAGE_HEIGHT}
+        alt=""
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          width: OG_IMAGE_WIDTH,
+          height: OG_IMAGE_HEIGHT,
+        }}
+      />
+      {input.monogram && (
+        <div
+          style={{
+            position: "absolute",
+            top: 118,
+            right: 56,
+            display: "flex",
+            fontFamily: "Oswald",
+            fontSize: 128,
+            fontWeight: 700,
+            color: input.monogramColor,
+            opacity: 0.16,
+            letterSpacing: "-0.03em",
+          }}
+        >
+          {input.monogram}
+        </div>
+      )}
+      <div
+        style={{
+          position: "absolute",
+          top: 32,
+          left: 32,
+          display: "flex",
+          background: "#ffffff",
+          borderRadius: 16,
+          padding: "10px 14px",
+        }}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={input.logoSrc} width={input.logoWidth} height={input.logoHeight} alt="" />
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          bottom: 0,
+          width: OG_IMAGE_WIDTH,
+          height: 286,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "flex-end",
+          padding: "0 48px 36px",
+          background:
+            "linear-gradient(to top, rgba(18,16,14,0.94) 0%, rgba(18,16,14,0.82) 46%, rgba(18,16,14,0) 100%)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            width: 1104,
+            maxHeight: 118,
+            overflow: "hidden",
+            fontFamily: "Oswald",
+            fontSize: 52,
+            fontWeight: 700,
+            lineHeight: 1.05,
+            color: "#ffffff",
+            letterSpacing: "0.01em",
+          }}
+        >
+          {input.title}
+        </div>
+        <div
+          style={{
+            display: "flex",
+            width: 1104,
+            maxHeight: 78,
+            overflow: "hidden",
+            marginTop: 12,
+            fontFamily: "Jost",
+            fontSize: 26,
+            fontWeight: 500,
+            lineHeight: 1.35,
+            color: "rgba(255,255,255,0.92)",
+          }}
+        >
+          {input.description}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export async function renderShareImage(
+  drive: ShareDrive,
+  options?: { fetch?: typeof fetch },
+): Promise<RenderedShareImage> {
+  const fetchImpl = options?.fetch ?? fetch;
+  const assets = await loadAssets();
+  const expectsCover = isFetchableCoverUrl(drive.coverImageUrl);
+  const coverPng = expectsCover && drive.coverImageUrl
+    ? await loadCoverPng(drive.coverImageUrl, fetchImpl)
+    : null;
+  const usedCover = coverPng !== null;
+  const background = coverPng ?? (await defaultCoverPng(drive.type));
+  const theme = defaultCoverTheme(drive.type);
+  const monogram = usedCover ? null : getOrgConfig(drive.orgName).monogram;
+
+  const response = new ImageResponse(
+    cardElement({
+      backgroundSrc: `data:image/png;base64,${background.toString("base64")}`,
+      logoSrc: assets.logoSrc,
+      logoWidth: assets.logoWidth,
+      logoHeight: assets.logoHeight,
+      title: truncateClean(drive.name, CARD_TITLE_LIMIT),
+      description: shareDescription(drive, CARD_DESCRIPTION_LIMIT),
+      monogram,
+      monogramColor: theme.stroke,
+    }),
+    {
+      width: OG_IMAGE_WIDTH,
+      height: OG_IMAGE_HEIGHT,
+      fonts: [
+        { name: "Oswald", data: assets.oswald, weight: 700, style: "normal" },
+        { name: "Jost", data: assets.jost, weight: 500, style: "normal" },
+      ],
+    },
+  );
+
+  const png = Buffer.from(await response.arrayBuffer());
+  // Photos blow up as lossless PNG. JPEG stays sharp on the card and small
+  // enough for link-preview crawlers.
+  const jpeg = await sharp(png).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+  return { bytes: new Uint8Array(jpeg), usedCover };
+}

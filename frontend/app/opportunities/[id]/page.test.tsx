@@ -1,7 +1,9 @@
 import { render } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import OpportunityDetailPage from "./page";
+import OpportunityDetailPage, { generateMetadata } from "./page";
 import { fetchOpportunityServer } from "@/lib/opportunityDataServer";
+import type { OpportunityDetailRow } from "@/lib/opportunityData";
+import { previewRevision, toShareDrive } from "@/lib/og/shareCard";
 
 vi.mock("@/lib/opportunityDataServer", () => ({
   fetchOpportunityServer: vi.fn(),
@@ -58,5 +60,54 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
 
     const mobileBar = container.querySelector(".mobile-action-bar");
     expect(mobileBar).toBeNull();
+  });
+});
+
+describe("OpportunityDetailPage share metadata", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://youthrepublic.themohsinproject.org");
+  });
+
+  it("puts per-drive Open Graph, Twitter, and canonical tags on the public page", async () => {
+    const row = {
+      id: "opp-open",
+      name: "Beach Cleanup Weekend",
+      type: "environment",
+      description: "Clear the shoreline and sort recyclables with the local chapter.",
+      cover_image_url: "https://yr-assets.themohsinproject.org/opportunity_covers/a/b.webp",
+      organizations: { name: "Green Crescent" },
+    };
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce(row as OpportunityDetailRow);
+
+    const meta = await generateMetadata({ params: Promise.resolve({ id: "opp-open" }) });
+    const imageUrl = `https://youthrepublic.themohsinproject.org/opportunities/opp-open/og/${previewRevision(toShareDrive(row))}`;
+
+    expect(meta.description).toBe(row.description);
+    expect(meta.alternates).toMatchObject({
+      canonical: "https://youthrepublic.themohsinproject.org/opportunities/opp-open",
+    });
+    expect(meta.openGraph).toMatchObject({
+      title: "Beach Cleanup Weekend",
+      description: row.description,
+      url: "https://youthrepublic.themohsinproject.org/opportunities/opp-open",
+      images: [{ url: imageUrl, width: 1200, height: 630 }],
+    });
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: "Beach Cleanup Weekend",
+      description: row.description,
+      images: [imageUrl],
+    });
+    const serialized = JSON.stringify(meta);
+    expect(serialized).not.toContain("application_form");
+    expect(serialized).not.toContain("created_by");
+    expect(serialized).not.toContain("chapter_id");
+  });
+
+  it("returns empty metadata when the drive is not public", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce(null);
+    const meta = await generateMetadata({ params: Promise.resolve({ id: "missing" }) });
+    expect(meta).toEqual({});
   });
 });
