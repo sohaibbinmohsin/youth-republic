@@ -29,6 +29,7 @@ export function CnicUploadField({
   docType,
   documentOnFile = null,
   verificationStatus = null,
+  rejectionReason: rejectionReasonProp = null,
 }: {
   accessToken: string;
   ownerId?: string;
@@ -37,8 +38,10 @@ export function CnicUploadField({
   docType?: "cnic" | "b_form" | "passport" | string;
   /** Ready identity document already stored for this volunteer. */
   documentOnFile?: { filename?: string | null } | null;
-  /** Volunteer status. `active` means the document on file has been verified. */
+  /** Volunteer status. `active` means the document on file has been verified. `rejected` means the last document was refused. */
   verificationStatus?: string | null;
+  /** Shown when verificationStatus is `rejected`. */
+  rejectionReason?: string | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
@@ -108,15 +111,28 @@ export function CnicUploadField({
 
   const replacedThisSession = Boolean(uploadedFileName);
   const onFile = replacedThisSession || Boolean(documentOnFile);
+  const rejected = verificationStatus === "rejected" && !replacedThisSession;
   const verifiedOnFile = onFile && !replacedThisSession && verificationStatus === "active";
   const fileLabel = uploadedFileName || documentOnFile?.filename || null;
-  const badge = replacedThisSession || (onFile && !verifiedOnFile)
+  const badge = replacedThisSession
+    ? "Pending verification"
+    : rejected
+    ? "Rejected"
+    : onFile && !verifiedOnFile
     ? "Pending verification"
     : verifiedOnFile
     ? "Verified"
     : "Required for verification";
+  const rejectionReason = rejectionReasonProp?.trim() ?? "";
+  const reasonSentence = rejectionReason
+    ? ` Reason: ${rejectionReason}${/[.!?]$/.test(rejectionReason) ? "" : "."}`
+    : "";
   const onFileNote = verifiedOnFile
     ? "Your identity document is on file and has been verified. Choosing a new file replaces it and submits the new document for verification."
+    : rejected
+    ? `Your identity document was rejected.${reasonSentence} Upload a new document and it will be submitted for verification.${
+      documentOnFile ? " Choosing a new file replaces the one still on file." : ""
+    }`
     : onFile
     ? "A document is already on file and pending verification. Choosing a new file replaces it."
     : "Choosing a new file replaces a document already on file. One identity document stays on file.";
@@ -136,7 +152,7 @@ export function CnicUploadField({
           <label htmlFor="cnicFile" className="block text-sm font-semibold text-[var(--ink)] mb-0">
             {docLabel}
           </label>
-          <span className={`${verifiedOnFile ? "pill pill--pos" : "pill pill--pend"} text-[0.7rem] py-0.5 px-2 flex-shrink-0`}>
+          <span className={`${verifiedOnFile ? "pill pill--pos" : rejected ? "pill pill--neg" : "pill pill--pend"} text-[0.7rem] py-0.5 px-2 flex-shrink-0`}>
             {badge}
           </span>
         </div>

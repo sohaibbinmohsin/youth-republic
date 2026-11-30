@@ -224,7 +224,8 @@ export interface Portfolio {
     institution: string;
     chapterName: string | null;
     memberSince: string;
-    status: string; // pending_verification | active
+    status: string; // pending_verification | active | inactive | rejected
+    identityRejectionReason?: string | null;
   };
   totals: {
     verifiedHours: number;

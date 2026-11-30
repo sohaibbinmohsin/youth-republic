@@ -1,0 +1,45 @@
+name: Backfill rejected identity status
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: dry-run previews volunteers that would be marked rejected. apply writes status and the reason.
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+
+jobs:
+  backfill:
+    name: ${{ inputs.mode }} rejected identity status
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install psql
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run backfill
+        env:
+          SUPABASE_POOLER_URL: ${{ secrets.SUPABASE_POOLER_URL }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_POOLER_URL}" ]; then
+            echo "::error::GitHub Actions secret SUPABASE_POOLER_URL is not set."
+            exit 1
+          fi
+          echo "Storage objects are not deleted by this workflow. A later verify-volunteer reject retries that cleanup."
+          if [ "$MODE" = "apply" ]; then
+            echo "Applying rejected identity status backfill..."
+            psql "$SUPABASE_POOLER_URL" -v ON_ERROR_STOP=1 -v apply=1 \
+              -f backend/supabase/scripts/backfill-rejected-identity.sql
+          else
+            echo "Dry run: listing volunteers that would be marked rejected. No rows are updated."
+            psql "$SUPABASE_POOLER_URL" -v ON_ERROR_STOP=1 \
+              -f backend/supabase/scripts/backfill-rejected-identity.sql
+          fi

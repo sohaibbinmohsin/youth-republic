@@ -21,7 +21,12 @@ export async function handler(req: Request): Promise<Response> {
   try {
     const claims = await verifyStaffToken(req.headers.get("Authorization"));
     const input = await req.json();
-    const result = await verifyVolunteer(supabase, claims, input);
+    // Loaded only when R2 is configured, so a preflight does not import the
+    // storage client.
+    const storage = Deno.env.get("R2_BUCKET_URL")
+      ? (await import("../_shared/r2.ts")).buildR2Client()
+      : undefined;
+    const result = await verifyVolunteer(supabase, claims, input, storage);
     return new Response(JSON.stringify(result), {
       status: 200,
       headers: { "Content-Type": "application/json", ...corsHeaders },

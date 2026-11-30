@@ -144,6 +144,40 @@ describe("CnicUploadField", () => {
     expect(screen.getByText(/submits the new document for verification/i)).toBeInTheDocument();
   });
 
+  it("tells a rejected volunteer why the ID was rejected and to upload a new document", async () => {
+    vi.mocked(edgeFunctions.requestAttachmentUpload).mockResolvedValue({
+      attachmentId: "att-retry",
+      uploadUrl: "https://r2/put/identity/att-retry",
+      storagePath: "volunteer/v1/att-retry.pdf",
+    });
+    vi.mocked(edgeFunctions.finalizeAttachment).mockResolvedValue({ ok: true });
+
+    const user = userEvent.setup();
+    render(
+      <CnicUploadField
+        accessToken="session-token"
+        ownerId="v1"
+        verificationStatus="rejected"
+        rejectionReason="The photo is blurry and the name is cut off."
+        onUploaded={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Rejected")).toBeInTheDocument();
+    expect(screen.getByText(/your identity document was rejected/i)).toBeInTheDocument();
+    expect(screen.getByText(/the photo is blurry and the name is cut off/i)).toBeInTheDocument();
+    expect(screen.getByText(/upload a new document and it will be submitted for verification/i)).toBeInTheDocument();
+    expect(screen.queryByText("Verified")).not.toBeInTheDocument();
+    expect(screen.queryByText("Pending verification")).not.toBeInTheDocument();
+
+    const file = new File(["%PDF-1.4"], "clear-scan.pdf", { type: "application/pdf" });
+    await user.upload(screen.getByLabelText(/identity document/i), file);
+
+    expect(await screen.findByText("Pending verification")).toBeInTheDocument();
+    expect(screen.queryByText("Rejected")).not.toBeInTheDocument();
+    expect(screen.getByText("Document on file: clear-scan.pdf")).toBeInTheDocument();
+  });
+
   it("renders passport-specific label and instructions when docType is passport", () => {
     render(<CnicUploadField accessToken="session-token" onUploaded={vi.fn()} docType="passport" />);
     expect(screen.getByLabelText("Passport document")).toBeInTheDocument();

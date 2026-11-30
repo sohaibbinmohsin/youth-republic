@@ -1,4 +1,8 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import {
+  cleanupIdentityDocuments,
+  type IdentityObjectStorage,
+} from "../_shared/identityDocCleanup.ts";
 import type { StaffClaims } from "../_shared/verifyStaffToken.ts";
 
 export interface VerifyVolunteerInput {
@@ -9,6 +13,9 @@ export interface VerifyVolunteerInput {
 
 export interface VerifyVolunteerResult {
   status: string;
+  // Reject only. False when the identity document row or a leftover object
+  // could not be removed. The volunteer is still rejected.
+  identityDocumentRemoved?: boolean;
 }
 
 // Identity verification is a central, org-agnostic function: it is gated only
@@ -18,17 +25,19 @@ export async function verifyVolunteer(
   supabase: SupabaseClient,
   staffClaims: StaffClaims,
   input: VerifyVolunteerInput,
+  storage?: IdentityObjectStorage,
 ): Promise<VerifyVolunteerResult> {
   if (staffClaims.canVerifyIdentity !== true) throw new Error("forbidden");
 
   // Validate the enum before any DB read or mutation: without this, an
   // unexpected value ("", a typo, a client bug) would fall through to the
-  // reject branch and silently hard-delete the identity_doc attachment.
+  // reject branch and delete the identity document.
   if (input.decision !== "verify" && input.decision !== "reject") {
     throw new Error("bad_decision");
   }
 
-  if (input.decision === "reject" && !input.reason) {
+  const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+  if (input.decision === "reject" && !reason) {
     throw new Error("reason_required");
   }
 
@@ -43,7 +52,7 @@ export async function verifyVolunteer(
   if (input.decision === "verify") {
     const { error: updateError } = await supabase
       .from("volunteers")
-      .update({ status: "active" })
+      .update({ status: "active", identity_rejection_reason: null })
       .eq("id", input.volunteerId);
     if (updateError) throw updateError;
 
@@ -61,16 +70,15 @@ export async function verifyVolunteer(
     return { status: "active" };
   }
 
-  // Reject: the volunteer stays pending_verification. Hard-delete their
-  // identity_doc attachment row so a corrected document can be re-uploaded;
-  // storage-object cleanup is out of scope here.
-  const { error: deleteError } = await supabase
-    .from("attachments")
-    .delete()
-    .eq("owner_type", "volunteer")
-    .eq("owner_id", input.volunteerId)
-    .eq("domain", "identity_doc");
-  if (deleteError) throw deleteError;
+  // Reject: the volunteer can see the status and the reason. The identity
+  // document object is deleted before its row. A failed object delete keeps
+  // the row, so it never points at a missing file. Calling reject again is
+  // the idempotent cleanup.
+  const { error: updateError } = await supabase
+    .from("volunteers")
+    .update({ status: "rejected", identity_rejection_reason: reason })
+    .eq("id", input.volunteerId);
+  if (updateError) throw updateError;
 
   const { error: logError } = await supabase.from("admin_action_log").insert({
     staff_id: staffClaims.staffId,
@@ -79,9 +87,13 @@ export async function verifyVolunteer(
     target_type: "volunteer",
     target_id: input.volunteerId,
     organization_id: null,
-    metadata: { reason: input.reason },
+    metadata: { reason },
   });
   if (logError) throw logError;
 
-  return { status: "pending_verification" };
+  const cleanup = await cleanupIdentityDocuments(supabase, input.volunteerId, storage);
+  return {
+    status: "rejected",
+    identityDocumentRemoved: cleanup.identityDocumentRemoved,
+  };
 }

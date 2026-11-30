@@ -5,9 +5,24 @@ import PortfolioPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 
 vi.mock("@/lib/supabase/browserClient");
+vi.mock("@/lib/edgeFunctions", () => ({
+  getIdentityDocumentOnFile: vi.fn().mockResolvedValue({ onFile: false, filename: null }),
+}));
 
 interface Fixtures {
-  volunteer: { id: string; full_name: string; city: string; institution?: string | null; created_at: string; profile_picture_url?: string | null; volunteer_code?: string };
+  volunteer: {
+    id: string;
+    full_name: string;
+    city: string;
+    institution?: string | null;
+    created_at: string;
+    profile_picture_url?: string | null;
+    volunteer_code?: string;
+    status?: string;
+    identity_rejection_reason?: string | null;
+    email?: string;
+    phone?: string;
+  };
   totalVerifiedHours: number;
   chapterLink?: { chapters: { name: string } } | null;
   applications?: Array<{ id: string; opportunity_id?: string; status: string; opportunities: { id?: string; name: string; type?: string; location?: string } | null; organizations?: { name: string } | null }>;
@@ -116,6 +131,42 @@ describe("PortfolioPage", () => {
     expect(screen.getByText(/LUMS/)).toBeInTheDocument();
     expect(screen.getByText(/North Chapter/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Upload profile picture" })).toBeInTheDocument();
+  });
+
+  it("shows a rejected identity, the reason, and a prompt to upload a new document", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          phone: "03001234567",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "rejected",
+          identity_rejection_reason: "The photo is blurry and the name is cut off.",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Your identity document was rejected.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Reason: The photo is blurry and the name is cut off.");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Upload a new identity document and it will be submitted for verification.",
+    );
+    expect(screen.getByText("ID rejected")).toBeInTheDocument();
+    expect(screen.queryByText("Verified")).not.toBeInTheDocument();
+    expect(screen.queryByText("Verification pending")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Upload a new document" }));
+    expect(screen.getByLabelText(/identity document/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/your identity document was rejected/i).length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/the photo is blurry and the name is cut off/i).length).toBeGreaterThan(1);
   });
 
   it("renders profile picture in AvatarUpload if profile_picture_url is present", async () => {

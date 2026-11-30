@@ -34,6 +34,7 @@ interface VolunteerProfile {
   id_doc_type?: string | null;
   id_doc_number?: string | null;
   status: string;
+  identity_rejection_reason?: string | null;
   created_at: string;
   emergency_contact?: { name: string; phone: string } | null;
   is_unregistered?: boolean;
@@ -293,7 +294,7 @@ export default function PortfolioPage() {
     try {
       const query = supabase
         .from("volunteers")
-        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, created_at, emergency_contact, profile_picture_url")
+        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, profile_picture_url")
         .eq("auth_user_id", authUserId);
       const result = typeof (query as any).maybeSingle === "function"
         ? await (query as any).maybeSingle()
@@ -624,7 +625,11 @@ export default function PortfolioPage() {
   }
 
   const isVerified = volunteer.status === "active" || (!volunteer.is_unregistered && volunteer.status === "verified");
+  // Rejected is not verified. Only `active` (and the legacy client value
+  // `verified`) counts as an identity that has been accepted.
+  const isRejected = !volunteer.is_unregistered && volunteer.status === "rejected";
   const isPending = !isVerified || volunteer.is_unregistered;
+  const rejectionReason = volunteer.identity_rejection_reason?.trim() ?? "";
 
   // Only drives that are under way (or ended within the last 10 days) and
   // resolve to a real opportunity can take a new hours entry.
@@ -650,6 +655,8 @@ export default function PortfolioPage() {
             <span>{volunteer.full_name}</span>
             {isVerified ? (
               <span className="pill pill--pos">Verified</span>
+            ) : isRejected ? (
+              <span className="pill pill--neg">ID rejected</span>
             ) : (
               <span className="pill pill--pend">Verification pending</span>
             )}
@@ -667,6 +674,32 @@ export default function PortfolioPage() {
           </div>
         </div>
       </div>
+
+      {isRejected && (
+        <div
+          role="alert"
+          style={{
+            background: "var(--st-neg-bg, #FEF2F2)",
+            color: "var(--st-neg-fg, #991B1B)",
+            border: "1px solid var(--line)",
+            borderRadius: "var(--radius-card)",
+            padding: "1rem 1.15rem",
+          }}
+        >
+          <p style={{ margin: "0 0 .35rem", fontWeight: 600 }}>Your identity document was rejected.</p>
+          <p style={{ margin: "0 0 .35rem" }}>
+            {rejectionReason
+              ? `Reason: ${rejectionReason}`
+              : "The reviewer could not accept the document you submitted."}
+          </p>
+          <p style={{ margin: "0 0 .75rem" }}>
+            Upload a new identity document and it will be submitted for verification.
+          </p>
+          <button type="button" className="btn btn--primary btn--sm" onClick={() => setActiveTab("details")}>
+            Upload a new document
+          </button>
+        </div>
+      )}
 
       {/* 3 Stat Tiles */}
       <div className="tiles">
@@ -709,11 +742,15 @@ export default function PortfolioPage() {
           onClick={() => setActiveTab("details")}
         >
           Details
-          {isPending && (
+          {isRejected ? (
+            <span className="pill pill--neg" style={{ marginLeft: ".5rem", fontSize: ".7rem", padding: ".15rem .45rem" }}>
+              Rejected
+            </span>
+          ) : isPending ? (
             <span className="pill pill--pend" style={{ marginLeft: ".5rem", fontSize: ".7rem", padding: ".15rem .45rem" }}>
               Pending
             </span>
-          )}
+          ) : null}
         </button>
       </div>
 
@@ -1169,6 +1206,7 @@ export default function PortfolioPage() {
                 ownerId={volunteer.id}
                 documentOnFile={identityOnFile}
                 verificationStatus={volunteer.status}
+                rejectionReason={volunteer.identity_rejection_reason}
                 onUploaded={() => loadAll()}
               />
 
