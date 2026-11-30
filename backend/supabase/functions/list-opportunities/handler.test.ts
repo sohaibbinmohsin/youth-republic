@@ -8,6 +8,46 @@ import type { StaffClaims } from "../_shared/verifyStaffToken.ts";
 
 type Row = Record<string, unknown>;
 
+function splitTopLevel(expr: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of expr) {
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    if (ch === "," && depth === 0) {
+      parts.push(cur);
+      cur = "";
+    } else {
+      cur += ch;
+    }
+  }
+  if (cur) parts.push(cur);
+  return parts;
+}
+
+function matchesOrExpr(expr: string, row: Row): boolean {
+  return splitTopLevel(expr).some((part) => {
+    const inMatch = part.match(/^([a-z_]+)\.in\.\((.*)\)$/);
+    if (inMatch) {
+      const cell = row[inMatch[1]];
+      if (cell === null || cell === undefined) return false;
+      const vals = inMatch[2] === "" ? [] : inMatch[2].split(",");
+      return vals.includes(String(cell));
+    }
+    const eqMatch = part.match(/^([a-z_]+)\.eq\.(.*)$/);
+    if (eqMatch) {
+      const cell = row[eqMatch[1]];
+      return cell !== null && cell !== undefined && String(cell) === eqMatch[2];
+    }
+    const ilike = part.match(/^([a-z_]+)\.ilike\.%([\s\S]*)%$/i);
+    if (ilike) {
+      return String(row[ilike[1]] ?? "").toLowerCase().includes(ilike[2].toLowerCase());
+    }
+    return false;
+  });
+}
+
 // In-memory fake of the PostgREST query builder — enough of the surface that
 // runOpportunityQuery / computeFacets exercise (select+count, eq, is, ilike,
 // or, order, range, in), resolved lazily on await or .range().
@@ -15,20 +55,12 @@ function makeDb(tables: Record<string, Row[]>) {
   function builder(tableName: string) {
     const source = () => [...(tables[tableName] ?? [])];
     const filters: ((r: Row) => boolean)[] = [];
-    let orClause: { fields: string[]; needle: string } | null = null;
     let sortSpec: { col: string; asc: boolean } | null = null;
     let rangeSpec: { from: number; to: number } | null = null;
     let wantCount = false;
 
     const resolve = () => {
       let out = source().filter((r) => filters.every((f) => f(r)));
-      if (orClause) {
-        out = out.filter((r) =>
-          orClause!.fields.some((f) =>
-            String(r[f] ?? "").toLowerCase().includes(orClause!.needle)
-          )
-        );
-      }
       const count = out.length;
       if (sortSpec) {
         const { col, asc } = sortSpec;
@@ -65,11 +97,7 @@ function makeDb(tables: Record<string, Row[]>) {
         return api;
       },
       or(expr: string) {
-        const parts = expr.split(",").map((p) => p.split("."));
-        orClause = {
-          fields: parts.map((p) => p[0]),
-          needle: parts[0].slice(2).join(".").replace(/%/g, "").toLowerCase(),
-        };
+        filters.push((r) => matchesOrExpr(expr, r));
         return api;
       },
       in(col: string, vals: unknown[]) {
@@ -296,7 +324,7 @@ Deno.test("staff variant sees deactivated opportunities in its org", async () =>
   assertEquals(result.opportunities.some((o) => o.name === "Archived Drive"), true);
 });
 
-Deno.test("staff variant rejects a caller without opportunities:read for this org", async () => {
+Deno.test("staff variant rejects a caller with no youth-republic access for this org", async () => {
   const noPerm: StaffClaims = {
     actorType: "staff", staffId: "staff-1", platformOwner: false, canVerifyIdentity: false, orgRoles: [], moduleAccess: [],
   };
@@ -331,8 +359,8 @@ Deno.test("staff listOpportunities: a chapter read-scope confines results to tho
   assertEquals(unrestricted.opportunities.length, 3);
 });
 
-Deno.test("listOpportunities rejects a caller who holds create without view", async () => {
-  const writeOnly: StaffClaims = {
+Deno.test("listOpportunities rejects a caller with neither read nor write", async () => {
+  const noDrivePerm: StaffClaims = {
     actorType: "staff",
     staffId: "s1",
     platformOwner: false,
@@ -341,13 +369,71 @@ Deno.test("listOpportunities rejects a caller who holds create without view", as
     moduleAccess: [{
       organizationId: "org-1",
       module: "youth-republic",
-      permissions: ["opportunities:write"],
-      chapterScopes: { "opportunities:write": ["lums"] },
+      permissions: ["applications:read"],
     }],
   };
   await assertRejects(
-    () => listOpportunities(seedDb(), writeOnly, { organizationId: "org-1" }),
+    () => listOpportunities(seedDb(), noDrivePerm, { organizationId: "org-1" }),
     Error,
     "forbidden",
   );
+});
+
+Deno.test("staff listOpportunities: a write-only chapter lead sees in-scope drives and drives they created", async () => {
+  const db = makeDb({
+    organizations: [{ id: "org-1", name: "Org One", slug: "org-one" }],
+    opportunities: [
+      { id: "o-lums", organization_id: "org-1", name: "LUMS Drive", type: "community", location: "Lahore", chapter_id: "lums", created_by: "someone-else", deactivated_at: null, created_at: "2026-01-03" },
+      { id: "o-nust", organization_id: "org-1", name: "NUST Drive", type: "community", location: "Karachi", chapter_id: "nust", created_by: "someone-else", deactivated_at: null, created_at: "2026-01-02" },
+      { id: "o-mine", organization_id: "org-1", name: "My Org-wide Drive", type: "community", location: "Multan", chapter_id: null, created_by: "lead-1", deactivated_at: null, created_at: "2026-01-04" },
+      { id: "o-other", organization_id: "org-1", name: "Other Org Drive", type: "community", location: "Islamabad", chapter_id: null, created_by: "someone-else", deactivated_at: null, created_at: "2026-01-01" },
+    ],
+    participation: [],
+  });
+  // Live Chapter Lead tokens have opportunities:write scoped to their chapter
+  // and no opportunities:read (platform 0013 Operations Lead, renamed in 0018).
+  const chapterLead: StaffClaims = {
+    actorType: "staff", staffId: "lead-1", platformOwner: false, canVerifyIdentity: false, orgRoles: [],
+    moduleAccess: [{
+      organizationId: "org-1", module: "youth-republic", permissions: ["opportunities:write"],
+      chapterScopes: { "opportunities:write": ["lums"] },
+    }],
+  };
+  const result = await listOpportunities(db, chapterLead, { organizationId: "org-1" });
+  assertEquals(result.opportunities.map((o) => o.id).sort(), ["o-lums", "o-mine"]);
+  assertEquals(result.facets.cities, ["Lahore", "Multan"]);
+});
+
+Deno.test("staff listOpportunities: a read-scoped lead still sees a drive they created outside that chapter", async () => {
+  const db = makeDb({
+    organizations: [{ id: "org-1", name: "Org One", slug: "org-one" }],
+    opportunities: [
+      { id: "o-lums", organization_id: "org-1", name: "LUMS Drive", type: "community", chapter_id: "lums", created_by: "other", deactivated_at: null, created_at: "2026-01-03" },
+      { id: "o-mine", organization_id: "org-1", name: "Mine", type: "community", chapter_id: null, created_by: "lead-1", deactivated_at: null, created_at: "2026-01-04" },
+      { id: "o-nust", organization_id: "org-1", name: "NUST Drive", type: "community", chapter_id: "nust", created_by: "other", deactivated_at: null, created_at: "2026-01-02" },
+    ],
+    participation: [],
+  });
+  const lead: StaffClaims = {
+    actorType: "staff", staffId: "lead-1", platformOwner: false, canVerifyIdentity: false, orgRoles: [],
+    moduleAccess: [{
+      organizationId: "org-1", module: "youth-republic", permissions: ["opportunities:read", "opportunities:write"],
+      chapterScopes: { "opportunities:read": ["lums"], "opportunities:write": ["lums"] },
+    }],
+  };
+  const result = await listOpportunities(db, lead, { organizationId: "org-1" });
+  assertEquals(result.opportunities.map((o) => o.id).sort(), ["o-lums", "o-mine"]);
+});
+
+Deno.test("staff listOpportunities: an unrestricted reader still sees org-wide drives", async () => {
+  const db = makeDb({
+    organizations: [{ id: "org-1", name: "Org One", slug: "org-one" }],
+    opportunities: [
+      { id: "o-lums", organization_id: "org-1", name: "LUMS Drive", type: "community", chapter_id: "lums", deactivated_at: null, created_at: "2026-01-03" },
+      { id: "o-org", organization_id: "org-1", name: "Org Drive", type: "community", chapter_id: null, deactivated_at: null, created_at: "2026-01-01" },
+    ],
+    participation: [],
+  });
+  const result = await listOpportunities(db, claims("org-1"), { organizationId: "org-1" });
+  assertEquals(result.opportunities.map((o) => o.id).sort(), ["o-lums", "o-org"]);
 });

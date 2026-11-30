@@ -43,6 +43,13 @@ Deno.test("createOpportunity creates a row and logs the action under the caller'
     .eq("action", "opportunity_created");
   assertEquals(logRows?.length, 1);
   assertEquals(logRows![0].staff_id, realStaffId);
+
+  const { data: created } = await supabase
+    .from("opportunities")
+    .select("created_by")
+    .eq("id", result.opportunityId)
+    .single();
+  assertEquals(created!.created_by, realStaffId);
 });
 
 Deno.test("createOpportunity honours a statusOverride of 'draft'", async () => {
