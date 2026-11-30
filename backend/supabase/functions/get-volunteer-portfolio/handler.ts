@@ -46,7 +46,8 @@ export interface Portfolio {
     institution: string;
     chapterName: string | null;
     memberSince: string;
-    status: string; // pending_verification | active
+    status: string; // pending_verification | active | inactive | rejected
+    identityRejectionReason: string | null;
   };
   totals: {
     verifiedHours: number;
@@ -105,7 +106,7 @@ export async function getVolunteerPortfolio(
   // 1. Volunteer self + newest chapter link.
   const { data: volunteerRow, error: volunteerError } = await supabase
     .from("volunteers")
-    .select("id, full_name, volunteer_code, city, institution, status, created_at")
+    .select("id, full_name, volunteer_code, city, institution, status, identity_rejection_reason, created_at")
     .eq("id", volunteerId)
     .single();
   if (volunteerError || !volunteerRow) throw new Error("not_found");
@@ -260,6 +261,7 @@ export async function getVolunteerPortfolio(
       chapterName,
       memberSince: volunteer.created_at as string,
       status: volunteer.status as string,
+      identityRejectionReason: (volunteer.identity_rejection_reason ?? null) as string | null,
     },
     totals: { verifiedHours, activeApplications, completedProgrammes },
     applications,

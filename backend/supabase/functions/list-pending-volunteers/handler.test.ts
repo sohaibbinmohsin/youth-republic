@@ -102,6 +102,18 @@ function seed() {
         status: "active",
         created_at: "2026-02-01T00:00:00Z",
       },
+      {
+        id: "v-rejected",
+        volunteer_code: "VOL-2026-000004",
+        full_name: "Rejected Volunteer",
+        dob: "2002-02-02",
+        id_doc_type: "cnic",
+        id_doc_number: "35202-4444444-4",
+        city: "Lahore",
+        institution: "PU",
+        status: "rejected",
+        created_at: "2026-04-01T00:00:00Z",
+      },
     ],
     attachments: [
       { id: "att-new", owner_id: "v-new", owner_type: "volunteer", domain: "identity_doc" },
@@ -160,4 +172,29 @@ Deno.test("listPendingVolunteers prefers the ready identity document over a pend
   });
   const result = await listPendingVolunteers(db, claims(), {});
   assertEquals(result.volunteers[0].idDocAttachmentId, "att-ready");
+});
+
+Deno.test("listPendingVolunteers prefers the newest ready identity document", async () => {
+  const db = makeDb({
+    volunteers: [
+      {
+        id: "v1",
+        volunteer_code: "YR-2026-000011",
+        full_name: "Two Files",
+        dob: "2002-02-02",
+        id_doc_type: "cnic",
+        id_doc_number: "35202-5555555-5",
+        city: "Lahore",
+        institution: "PU",
+        status: "pending_verification",
+        created_at: "2026-04-01T00:00:00Z",
+      },
+    ],
+    attachments: [
+      { id: "att-old", owner_id: "v1", owner_type: "volunteer", domain: "identity_doc", status: "ready", created_at: "2026-04-01T00:00:00Z" },
+      { id: "att-new", owner_id: "v1", owner_type: "volunteer", domain: "identity_doc", status: "ready", created_at: "2026-05-01T00:00:00Z" },
+    ],
+  });
+  const result = await listPendingVolunteers(db, claims(), {});
+  assertEquals(result.volunteers[0].idDocAttachmentId, "att-new");
 });

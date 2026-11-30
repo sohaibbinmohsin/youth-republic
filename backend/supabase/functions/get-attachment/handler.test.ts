@@ -46,6 +46,8 @@ Deno.test("uses R2 client when provided", async () => {
     async putSignedUrl() { return ""; },
     async getSignedUrl(key: string) { return `https://r2.test/download/${key}`; },
     async headObject() { return null; },
+    async deleteObject() {},
+    async listKeys() { return []; },
   };
   const r = await getAttachment(
     sbWith({ id: "a", domain: "identity_doc", owner_type: "volunteer", owner_id: "v1", organization_id: null, bucket: "identity-docs", storage_path: "path/to/file.png" }),

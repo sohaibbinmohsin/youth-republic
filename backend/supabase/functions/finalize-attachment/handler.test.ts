@@ -35,6 +35,8 @@ Deno.test("uses R2 client when provided", async () => {
     async putSignedUrl() { return ""; },
     async getSignedUrl() { return ""; },
     async headObject() { return { size: 100 }; },
+    async deleteObject() {},
+    async listKeys() { return []; },
   };
   const r = await finalizeAttachment(sb(null), { authUserId: "u" }, { attachmentId: "att-1" }, fakeR2);
   assertEquals(r.ok, true);
@@ -46,7 +48,7 @@ function identityFinalizeClient(opts: {
   volunteer: { id: string; status: string } | null;
 }) {
   const deleted: Record<string, string>[] = [];
-  const statusUpdates: string[] = [];
+  const statusUpdates: Array<{ id: string; status: string; identity_rejection_reason?: string | null }> = [];
   const client = {
     from(table: string) {
       if (table === "volunteers") {
@@ -62,12 +64,18 @@ function identityFinalizeClient(opts: {
               },
             };
           },
-          update(patch: { status: string }) {
+          update(patch: { status: string; identity_rejection_reason?: string | null }) {
             return {
               eq(_col: string, id: string) {
                 return {
                   then(onF: (v: unknown) => unknown, onR?: (e: unknown) => unknown) {
-                    statusUpdates.push(`${id}:${patch.status}`);
+                    statusUpdates.push({
+                      id,
+                      status: patch.status,
+                      ...("identity_rejection_reason" in patch
+                        ? { identity_rejection_reason: patch.identity_rejection_reason }
+                        : {}),
+                    });
                     return Promise.resolve({ error: null }).then(onF, onR);
                   },
                 };
@@ -135,7 +143,11 @@ function identityFinalizeClient(opts: {
     },
     storage: {
       from() {
-        return { async info() { return { data: { size: 100 }, error: null }; } };
+        return {
+          async info() { return { data: { size: 100 }, error: null }; },
+          async remove(paths: string[]) { return { data: paths, error: null }; },
+          async list() { return { data: [], error: null }; },
+        };
       },
     },
   } as unknown as import("@supabase/supabase-js").SupabaseClient;
@@ -165,13 +177,8 @@ Deno.test("finalizing a replacement identity document retires the previous ready
   });
   const r = await finalizeAttachment(client, { authUserId: "u" }, { attachmentId: "att-new" });
   assertEquals(r.ok, true);
-  assertEquals(deleted, [{
-    owner_type: "volunteer",
-    owner_id: "v-real",
-    domain: "identity_doc",
-    "neq:id": "att-new",
-  }]);
-  assertEquals(statusUpdates, ["v-real:pending_verification"]);
+  assertEquals(deleted, [{ id: "att-old" }, { id: "att-abandoned" }]);
+  assertEquals(statusUpdates, [{ id: "v-real", status: "pending_verification" }]);
 });
 
 Deno.test("finalizing a replacement leaves a pending volunteer pending", async () => {
@@ -186,6 +193,48 @@ Deno.test("finalizing a replacement leaves a pending volunteer pending", async (
   assertEquals(r.ok, true);
   assertEquals(deleted.length, 1);
   assertEquals(statusUpdates, []);
+});
+
+Deno.test("finalizing a new identity document moves a rejected volunteer back to pending and clears the reason", async () => {
+  const { client, deleted, statusUpdates } = identityFinalizeClient({
+    attachment: replacementAttachment,
+    others: [],
+    volunteer: { id: "v-real", status: "rejected" },
+  });
+  const r = await finalizeAttachment(client, { authUserId: "u" }, { attachmentId: "att-new" });
+  assertEquals(r.ok, true);
+  assertEquals(deleted, []);
+  assertEquals(statusUpdates, [{
+    id: "v-real",
+    status: "pending_verification",
+    identity_rejection_reason: null,
+  }]);
+});
+
+Deno.test("finalizing a replacement for a rejected volunteer retires the old file and clears the rejection", async () => {
+  const { client, deleted, statusUpdates } = identityFinalizeClient({
+    attachment: replacementAttachment,
+    others: [
+      {
+        id: "att-old",
+        owner_type: "volunteer",
+        owner_id: "v-real",
+        domain: "identity_doc",
+        status: "ready",
+        bucket: "identity-docs",
+        storage_path: "volunteer/v-real/att-old.pdf",
+      },
+    ],
+    volunteer: { id: "v-real", status: "rejected" },
+  });
+  const r = await finalizeAttachment(client, { authUserId: "u" }, { attachmentId: "att-new" });
+  assertEquals(r.ok, true);
+  assertEquals(deleted, [{ id: "att-old" }]);
+  assertEquals(statusUpdates, [{
+    id: "v-real",
+    status: "pending_verification",
+    identity_rejection_reason: null,
+  }]);
 });
 
 Deno.test("finalizing the first identity document does not change volunteer status", async () => {

@@ -43,6 +43,11 @@ export async function listPendingVolunteers(
       "id, volunteer_code, full_name, dob, id_doc_type, id_doc_number, city, institution, created_at",
       { count: "exact" },
     )
+    // Pending review only. Rejected volunteers leave this queue until a new
+    // identity document is finalized, which sets status back to
+    // pending_verification. No status argument: callers already ask for the
+    // pending queue, and a filter would let a rejected row with no new
+    // document back in.
     .eq("status", "pending_verification");
 
   if (input.search) {
@@ -64,21 +69,30 @@ export async function listPendingVolunteers(
   if (ids.length > 0) {
     const { data: attachments, error: attachError } = await supabase
       .from("attachments")
-      .select("id, owner_id, status")
+      .select("id, owner_id, status, created_at")
       .eq("owner_type", "volunteer")
       .in("owner_id", ids)
       .eq("domain", "identity_doc");
     if (attachError) throw attachError;
     // A replacement upload leaves the previous ready document in place until
-    // the new file is finalized. Prefer that ready document over the pending
-    // replacement so review still opens the file that is actually on file.
-    const chosen: Record<string, { id: string; status: string | null }> = {};
+    // the new file is finalized. Prefer a ready document over a pending one,
+    // and the newest ready document when a failed delete left the old file
+    // beside the replacement.
+    const chosen: Record<string, { id: string; status: string | null; createdAt: string }> = {};
     for (const a of attachments ?? []) {
       const owner = a.owner_id as string;
       const status = (a.status as string | undefined) ?? null;
+      const createdAt = (a.created_at as string | undefined) ?? "";
+      const candidate = { id: a.id as string, status, createdAt };
       const current = chosen[owner];
-      if (!current || (status === "ready" && current.status !== "ready")) {
-        chosen[owner] = { id: a.id as string, status };
+      if (!current) {
+        chosen[owner] = candidate;
+        continue;
+      }
+      const candidateReady = status === "ready";
+      const currentReady = current.status === "ready";
+      if ((candidateReady && !currentReady) || (candidateReady === currentReady && createdAt > current.createdAt)) {
+        chosen[owner] = candidate;
       }
     }
     for (const [owner, attachment] of Object.entries(chosen)) {

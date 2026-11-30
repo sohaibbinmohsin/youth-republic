@@ -99,6 +99,8 @@ Deno.test("uses R2 client when provided", async () => {
     async putSignedUrl(key: string) { return `https://r2.test/${key}`; },
     async getSignedUrl() { return ""; },
     async headObject() { return null; },
+    async deleteObject() {},
+    async listKeys() { return []; },
   };
   const r = await requestAttachmentUpload(
     fakeSupabase(),

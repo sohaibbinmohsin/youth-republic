@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { removeIdentityDocuments, type IdentityObjectStorage } from "../_shared/identityDocCleanup.ts";
 import { type R2Client } from "../_shared/r2.ts";
 
 export interface FinalizeAttachmentInput { attachmentId: string; }
@@ -17,7 +18,7 @@ export async function finalizeAttachment(
   if (att.status === "ready") {
     // A previous attempt may have marked this row ready and then failed while
     // retiring the document it replaced. Retrying finishes that cleanup.
-    await supersedePreviousIdentityDocs(supabase, att);
+    await supersedePreviousIdentityDocs(supabase, att, r2Client);
     return { ok: true };
   }
 
@@ -40,42 +41,53 @@ export async function finalizeAttachment(
   const { error: uErr } = await supabase.from("attachments")
     .update({ status: "ready", size_bytes: actualSize || att.size_bytes }).eq("id", att.id);
   if (uErr) throw uErr;
-  await supersedePreviousIdentityDocs(supabase, att);
+  await supersedePreviousIdentityDocs(supabase, att, r2Client);
   return { ok: true };
 }
 
 // Keep a single ready identity document. When the new file replaces one that
 // had already been verified, the volunteer returns to pending_verification so
-// the new document is reviewed. Lookup of active members is unchanged: it
-// still returns only volunteers whose status is active.
+// the new document is reviewed. A rejected volunteer returns to
+// pending_verification as soon as the new file is finalized, including when
+// the rejected document was already removed, and the rejection reason is
+// cleared. Lookup of active members is unchanged: it still returns only
+// volunteers whose status is active.
 async function supersedePreviousIdentityDocs(
   supabase: SupabaseClient,
   att: { id: string; domain?: string; owner_type?: string; owner_id?: string },
+  storage?: R2Client,
 ): Promise<void> {
   if (att.domain !== "identity_doc" || att.owner_type !== "volunteer" || !att.owner_id) return;
 
   const { data: previous, error: listError } = await supabase
     .from("attachments")
-    .select("id, status")
+    .select("id, bucket, storage_path, status")
     .eq("owner_type", "volunteer")
     .eq("owner_id", att.owner_id)
     .eq("domain", "identity_doc")
     .neq("id", att.id);
   if (listError) throw listError;
 
-  const previousRows = (previous ?? []) as Array<{ id: string; status?: string }>;
-  if (previousRows.length === 0) return;
+  const previousRows = (previous ?? []) as Array<{
+    id: string;
+    bucket?: string;
+    storage_path?: string;
+    status?: string;
+  }>;
   const replacedReady = previousRows.some((row) => row.status === "ready");
-
-  const { error: deleteError } = await supabase
-    .from("attachments")
-    .delete()
-    .eq("owner_type", "volunteer")
-    .eq("owner_id", att.owner_id)
-    .eq("domain", "identity_doc")
-    .neq("id", att.id);
-  if (deleteError) throw deleteError;
-  if (!replacedReady) return;
+  if (previousRows.length > 0) {
+    const objectStorage: IdentityObjectStorage | undefined = storage;
+    await removeIdentityDocuments(
+      supabase,
+      previousRows.map((row) => ({
+        id: row.id,
+        bucket: row.bucket ?? "identity-docs",
+        storage_path: row.storage_path ?? "",
+      })),
+      objectStorage,
+      att.owner_id,
+    );
+  }
 
   const { data: volunteer, error: volunteerError } = await supabase
     .from("volunteers")
@@ -83,7 +95,18 @@ async function supersedePreviousIdentityDocs(
     .eq("id", att.owner_id)
     .maybeSingle();
   if (volunteerError) throw volunteerError;
-  if (volunteer?.status !== "active") return;
+  if (!volunteer) return;
+
+  if (volunteer.status === "rejected") {
+    const { error: statusError } = await supabase
+      .from("volunteers")
+      .update({ status: "pending_verification", identity_rejection_reason: null })
+      .eq("id", volunteer.id);
+    if (statusError) throw statusError;
+    return;
+  }
+
+  if (!replacedReady || volunteer.status !== "active") return;
 
   const { error: statusError } = await supabase
     .from("volunteers")

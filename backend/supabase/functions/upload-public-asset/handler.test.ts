@@ -33,6 +33,8 @@ function createMockR2Client(recordedCalls: { key: string; expiresInSeconds?: num
     async headObject(_key: string) {
       return null;
     },
+    async deleteObject() {},
+    async listKeys() { return []; },
   };
 }
 

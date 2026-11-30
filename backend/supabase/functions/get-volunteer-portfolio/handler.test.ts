@@ -142,6 +142,7 @@ Deno.test("getVolunteerPortfolio assembles the whole impact screen", async () =>
   assertEquals(p.volunteer.chapterName, "LUMS Chapter");
   assertEquals(p.volunteer.memberSince, "2025-06-01T00:00:00Z");
   assertEquals(p.volunteer.status, "active");
+  assertEquals(p.volunteer.identityRejectionReason, null);
 
   assertEquals(p.applications.length, 3);
   assertEquals(p.programmes.length, 4);
@@ -236,6 +237,24 @@ Deno.test("getIdentityDocumentOnFile is empty when the volunteer has no ready id
   });
   const doc = await getIdentityDocumentOnFile(db, "v1");
   assertEquals(doc, { onFile: false, filename: null });
+});
+
+Deno.test("getVolunteerPortfolio returns a rejected status and the reason the volunteer can see", async () => {
+  const db = makeDb({
+    volunteers: [{
+      id: "v9",
+      full_name: "Rejected Volunteer",
+      volunteer_code: "YR-2026-000099",
+      city: "Lahore",
+      institution: "PU",
+      status: "rejected",
+      identity_rejection_reason: "The photo is blurry",
+      created_at: "2026-01-01T00:00:00Z",
+    }],
+  });
+  const p = await getVolunteerPortfolio(db, "v9");
+  assertEquals(p.volunteer.status, "rejected");
+  assertEquals(p.volunteer.identityRejectionReason, "The photo is blurry");
 });
 
 Deno.test("getVolunteerPortfolio throws not_found for an unknown volunteer", async () => {

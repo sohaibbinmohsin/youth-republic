@@ -1,5 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import type { StaffClaims } from "../_shared/verifyStaffToken.ts";
+import { identityVerificationBlock } from "../_shared/volunteerIdentity.ts";
 
 export interface LookupYouthRepublicMemberInput {
   organizationId: string;
@@ -47,6 +48,7 @@ export async function lookupYouthRepublicMember(
     const { data, error } = await supabase
       .from("volunteers")
       .select("volunteer_code, full_name, email, profile_picture_url, status")
+      // Only identity-verified volunteers. pending_verification and rejected stay out.
       .eq("status", "active")
       .or(`volunteer_code.ilike.%${q}%,full_name.ilike.%${q}%,email.ilike.%${q}%`)
       .limit(limit);
@@ -82,13 +84,8 @@ export async function lookupYouthRepublicMember(
     throw new Error("volunteer_not_found");
   }
 
-  if (volunteer.status === "pending_verification") {
-    throw new Error("volunteer_pending_verification");
-  }
-
-  if (volunteer.status !== "active") {
-    throw new Error("volunteer_not_found");
-  }
+  const block = identityVerificationBlock(volunteer.status);
+  if (block) throw new Error(block);
 
   return {
     volunteerCode: volunteer.volunteer_code,
