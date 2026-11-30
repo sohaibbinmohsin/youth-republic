@@ -7,7 +7,7 @@ export async function handler(req: Request): Promise<Response> {
   if (preflight) return preflight;
 
   try {
-    const claims = await verifyStaffToken(req.headers.get("Authorization"));
+    const claims = await verifyStaffToken(req.headers.get("Authorization"), { read: true });
     const result = getModuleCatalog(claims);
     return new Response(JSON.stringify(result), {
       status: 200,

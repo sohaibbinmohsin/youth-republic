@@ -11,12 +11,12 @@ async function resolveReader(
   authHeader: string | null,
 ): Promise<AttachmentReader> {
   try {
-    const { volunteerId } = await verifyVolunteerToken(supabase, authHeader);
+    const { volunteerId } = await verifyVolunteerToken(supabase, authHeader, { read: true });
     return { volunteerId };
   } catch (err) {
     if (!(err instanceof Error) || err.message !== "unauthorized") throw err;
   }
-  const claims = await verifyStaffToken(authHeader);
+  const claims = await verifyStaffToken(authHeader, { read: true });
   const staffOrgIds = Array.from(
     new Set([
       ...claims.orgRoles.map((r) => r.organizationId),

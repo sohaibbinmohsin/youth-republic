@@ -12,11 +12,41 @@ export interface StaffClaims {
   staffId: string;
   platformOwner: boolean;
   canVerifyIdentity: boolean;
+  /** Set when the staff JWT carries `writes_blocked: true`. */
+  writesBlocked?: boolean;
+  /** Set when the staff JWT carries `impersonating: true`. */
+  impersonating?: boolean;
   orgRoles: { organizationId: string }[];
   moduleAccess: ModuleAccessEntry[];
 }
 
-export async function verifyStaffToken(authHeader: string | null): Promise<StaffClaims> {
+export interface VerifyStaffTokenOptions {
+  /**
+   * Read handlers pass `read: true`. Every other call is a mutation: a
+   * view-as token is rejected so a later write is covered without a
+   * separate allow-list.
+   */
+  read?: boolean;
+}
+
+/**
+ * A view-as token blocks writes when any one of these is set. Reads do not
+ * use this predicate.
+ */
+export function tokenClaimsBlockWrites(payload: object | null | undefined): boolean {
+  if (!payload) return false;
+  const record = payload as Record<string, unknown>;
+  return record.writes_blocked === true
+    || record.writesBlocked === true
+    || record.impersonating === true
+    || record.actor_type === "impersonation"
+    || record.actorType === "impersonation";
+}
+
+export async function verifyStaffToken(
+  authHeader: string | null,
+  options?: VerifyStaffTokenOptions,
+): Promise<StaffClaims> {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     throw new Error("unauthorized");
   }
@@ -47,11 +77,13 @@ export async function verifyStaffToken(authHeader: string | null): Promise<Staff
       // entirely would otherwise verify successfully and never expire.
       throw new Error("unauthorized");
     }
-    return {
+    const claims: StaffClaims = {
       actorType: String(payload.actor_type ?? "staff"),
       staffId: payload.staff_id,
       platformOwner: Boolean(payload.platform_owner),
       canVerifyIdentity: Boolean(payload.can_verify_identity) || Boolean(payload.platform_owner),
+      writesBlocked: payload.writes_blocked === true,
+      impersonating: payload.impersonating === true,
       orgRoles: Array.isArray(payload.org_roles)
         ? (payload.org_roles as Array<Record<string, unknown>>).map((r) => ({
           organizationId: String(r.organization_id),
@@ -74,7 +106,15 @@ export async function verifyStaffToken(authHeader: string | null): Promise<Staff
         }))
         : [],
     };
-  } catch {
+    // Mutations are the default. The check sits after a successful HS256
+    // verify so an expired or badly signed token is still `unauthorized`,
+    // and a live view-as token is `writes_blocked`.
+    if (!options?.read && tokenClaimsBlockWrites(claims)) {
+      throw new Error("writes_blocked");
+    }
+    return claims;
+  } catch (err) {
+    if (err instanceof Error && err.message === "writes_blocked") throw err;
     throw new Error("unauthorized");
   }
 }

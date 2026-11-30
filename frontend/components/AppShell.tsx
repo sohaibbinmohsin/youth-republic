@@ -1,11 +1,21 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { getCoolName, getAvatarInitials } from "@/lib/coolNames";
 import { recordReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
+import { endVolunteerImpersonation } from "@/lib/edgeFunctions";
+import { ViewingAsBanner } from "@/components/ViewingAsBanner";
+import {
+  VOLUNTEER_VIEW_QUERY,
+  clearVolunteerView,
+  persistVolunteerView,
+  subscribeVolunteerView,
+  getVolunteerViewSnapshot,
+  getVolunteerViewServerSnapshot,
+} from "@/lib/volunteerImpersonation";
 
 const NAV_LINKS = [
   { href: "/", label: "Opportunities" },
@@ -27,6 +37,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     profilePictureUrl?: string | null;
   } | null>(null);
   const [avatarImgError, setAvatarImgError] = useState(false);
+  const viewAs = useSyncExternalStore(
+    subscribeVolunteerView,
+    getVolunteerViewSnapshot,
+    getVolunteerViewServerSnapshot,
+  );
+  const [exitingView, setExitingView] = useState(false);
+  const [exitViewError, setExitViewError] = useState<string | null>(null);
   const pathname = usePathname() ?? "";
 
   useEffect(() => {
@@ -71,6 +88,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       subscription.unsubscribe();
     };
   }, [pathname]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const handedOff = params.get(VOLUNTEER_VIEW_QUERY);
+    if (!handedOff) return;
+    persistVolunteerView(handedOff);
+    params.delete(VOLUNTEER_VIEW_QUERY);
+    const query = params.toString();
+    const next = `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`;
+    window.history.replaceState(null, "", next);
+  }, [pathname]);
+
+  async function exitView() {
+    const current = viewAs;
+    if (!current) return;
+    setExitingView(true);
+    setExitViewError(null);
+    try {
+      await endVolunteerImpersonation(current.token);
+      clearVolunteerView();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "request_failed";
+      if (message === "not_found" || message === "unauthorized") {
+        clearVolunteerView();
+        return;
+      }
+      setExitViewError("Could not end the view. Try Exit again.");
+    } finally {
+      setExitingView(false);
+    }
+  }
 
   useEffect(() => {
     function handleAvatarUpdated(e: Event) {
@@ -159,6 +208,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen flex flex-col bg-white text-[#24262D]">
+      <div className="shell-chrome">
+      {viewAs ? (
+        <ViewingAsBanner
+          targetName={viewAs.name}
+          onExit={() => { void exitView(); }}
+          pending={exitingView}
+          error={exitViewError}
+        />
+      ) : null}
       {/* Sticky Topbar */}
       <header className="topbar">
         <div className="topbar__row">
@@ -342,6 +400,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
         )}
       </header>
+      </div>
 
       {/* Main Content Area */}
       <main className="wrap flex-1 w-full flex flex-col">

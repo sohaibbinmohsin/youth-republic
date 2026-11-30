@@ -11,7 +11,7 @@ async function resolveAuthUserId(
   authHeader: string | null,
 ): Promise<string> {
   try {
-    const { authUserId } = await verifyVolunteerToken(supabase, authHeader);
+    const { authUserId } = await verifyVolunteerToken(supabase, authHeader, { read: false });
     return authUserId;
   } catch (err) {
     if (!(err instanceof Error) || err.message !== "unauthorized") throw err;
@@ -54,7 +54,7 @@ export async function handler(req: Request): Promise<Response> {
     const message = err instanceof Error ? err.message : "unknown_error";
     const status = message === "unauthorized"
       ? 401
-      : message === "forbidden"
+      : message === "forbidden" || message === "writes_blocked"
       ? 403
       : message === "not_found"
       ? 404

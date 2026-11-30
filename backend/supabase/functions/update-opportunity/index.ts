@@ -20,7 +20,7 @@ export async function handler(req: Request): Promise<Response> {
     const message = err instanceof Error ? err.message : "unknown_error";
     const status = message === "unauthorized"
       ? 401
-      : message === "forbidden"
+      : message === "forbidden" || message === "writes_blocked"
       ? 403
       : message === "invalid_form"
       ? 422

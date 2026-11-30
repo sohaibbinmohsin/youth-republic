@@ -8,7 +8,7 @@ export async function handler(req: Request): Promise<Response> {
   if (preflight) return preflight;
 
   try {
-    const claims = await verifyStaffToken(req.headers.get("Authorization"));
+    const claims = await verifyStaffToken(req.headers.get("Authorization"), { read: true });
     const input = await req.json();
     const result = await listVolunteers(getAdminClient(), claims, input);
     return new Response(JSON.stringify(result), {

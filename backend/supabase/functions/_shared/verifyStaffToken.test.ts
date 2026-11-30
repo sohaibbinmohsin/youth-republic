@@ -183,6 +183,44 @@ Deno.test("verifyStaffToken decodes chapter_scopes into moduleAccess[].chapterSc
   assertEquals(claims.moduleAccess[0].chapterScopes, { "opportunities:write": ["lums"] });
 });
 
+Deno.test("verifyStaffToken rejects a view-as token on a mutation for each blocking claim", async () => {
+  Deno.env.set("STAFF_JWT_SECRET", secret);
+  const shapes = [
+    { writes_blocked: true },
+    { impersonating: true },
+    { actor_type: "impersonation" },
+  ];
+  for (const extra of shapes) {
+    const token = await signStaffToken({
+      actor_type: "staff",
+      staff_id: "staff-1",
+      platform_owner: false,
+      org_roles: [],
+      module_access: [],
+      ...extra,
+    });
+    await assertRejects(() => verifyStaffToken(`Bearer ${token}`), Error, "writes_blocked");
+  }
+});
+
+Deno.test("verifyStaffToken allows a view-as token on a read and records the claims", async () => {
+  Deno.env.set("STAFF_JWT_SECRET", secret);
+  const token = await signStaffToken({
+    actor_type: "impersonation",
+    staff_id: "staff-1",
+    platform_owner: false,
+    writes_blocked: true,
+    impersonating: true,
+    org_roles: [],
+    module_access: [],
+  });
+  const claims = await verifyStaffToken(`Bearer ${token}`, { read: true });
+  assertEquals(claims.actorType, "impersonation");
+  assertEquals(claims.writesBlocked, true);
+  assertEquals(claims.impersonating, true);
+  assertEquals(claims.staffId, "staff-1");
+});
+
 Deno.test("verifyStaffToken leaves chapterScopes undefined when the claim is absent", async () => {
   Deno.env.set("STAFF_JWT_SECRET", secret);
   const token = await signStaffToken({

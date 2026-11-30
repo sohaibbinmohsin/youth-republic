@@ -1,6 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { computeMiddlewareRedirect } from "@/lib/middlewareRedirect";
+import {
+  VOLUNTEER_VIEW_COOKIE,
+  VOLUNTEER_VIEW_QUERY,
+  decodeJwtPayload,
+  volunteerViewTokenFromRequest,
+} from "@/lib/volunteerImpersonation";
 
 const DEFAULT_SUPABASE_URL = "https://kbotpktgojpvkotigrjh.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY =
@@ -29,19 +35,45 @@ export async function proxy(request: NextRequest) {
   );
 
   const { data: { user } } = await supabase.auth.getUser();
+  const viewAsToken = volunteerViewTokenFromRequest({
+    searchParams: request.nextUrl.searchParams,
+    cookie: readRequestCookie(request, VOLUNTEER_VIEW_COOKIE),
+  });
 
   const redirectTo = computeMiddlewareRedirect({
     pathname: request.nextUrl.pathname,
     search: request.nextUrl.search,
     redirectToParam: request.nextUrl.searchParams.get("redirectTo"),
-    isAuthenticated: Boolean(user),
+    isAuthenticated: Boolean(user) || Boolean(viewAsToken),
   });
 
-  if (redirectTo) {
-    return NextResponse.redirect(new URL(redirectTo, request.url));
+  const outgoing = redirectTo
+    ? NextResponse.redirect(new URL(redirectTo, request.url))
+    : response;
+
+  const queryToken = request.nextUrl.searchParams.get(VOLUNTEER_VIEW_QUERY);
+  if (queryToken && viewAsToken === queryToken) {
+    const payload = decodeJwtPayload(queryToken);
+    const exp = payload && typeof payload.exp === "number" ? payload.exp : 0;
+    outgoing.cookies.set(VOLUNTEER_VIEW_COOKIE, queryToken, {
+      path: "/",
+      sameSite: "lax",
+      secure: request.nextUrl.protocol === "https:",
+      maxAge: Math.max(1, exp - Math.floor(Date.now() / 1000)),
+    });
   }
 
-  return response;
+  return outgoing;
+}
+
+function readRequestCookie(request: NextRequest, name: string): string | null {
+  const cookies = request.cookies as { get?: (cookieName: string) => { value: string } | undefined };
+  if (typeof cookies?.get !== "function") return null;
+  try {
+    return cookies.get(name)?.value ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export const config = {

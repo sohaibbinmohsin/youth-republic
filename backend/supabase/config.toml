@@ -419,3 +419,12 @@ verify_jwt = false
 [functions.list-opportunities]
 verify_jwt = false
 
+# Staff JWTs and volunteer view-as JWTs are HS256 tokens signed with
+# STAFF_JWT_SECRET, not Supabase Auth tokens. The gateway must not reject
+# them before the function verifies the signature itself.
+[functions.start-volunteer-impersonation]
+verify_jwt = false
+
+[functions.end-volunteer-impersonation]
+verify_jwt = false
+

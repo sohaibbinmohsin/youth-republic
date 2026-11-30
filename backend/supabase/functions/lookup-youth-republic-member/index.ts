@@ -10,8 +10,9 @@ export async function handler(req: Request): Promise<Response> {
   try {
     let claims: StaffClaims;
     try {
-      claims = await verifyStaffToken(req.headers.get("Authorization"));
-    } catch {
+      claims = await verifyStaffToken(req.headers.get("Authorization"), { read: true });
+    } catch (err) {
+      if (err instanceof Error && err.message === "writes_blocked") throw err;
       // Fallback: accept authenticated platform JWT from ZahraOS
       const authHeader = req.headers.get("Authorization");
       if (!authHeader || !authHeader.startsWith("Bearer ")) {
@@ -21,6 +22,16 @@ export async function handler(req: Request): Promise<Response> {
       const [, payloadB64] = token.split(".");
       if (!payloadB64) throw new Error("unauthorized");
       const payload = JSON.parse(atob(payloadB64));
+      // A view-as token that failed HS256 verification must not be rebuilt
+      // into a staff caller. A ZahraOS platform access token has neither claim.
+      if (
+        payload.writes_blocked === true
+        || payload.impersonating === true
+        || payload.actor_type === "impersonation"
+        || typeof payload.volunteer_id === "string"
+      ) {
+        throw new Error("unauthorized");
+      }
       if (!payload.sub && !payload.staff_id) {
         throw new Error("unauthorized");
       }
@@ -45,7 +56,7 @@ export async function handler(req: Request): Promise<Response> {
     const status =
       message === "unauthorized"
         ? 401
-        : message === "forbidden"
+        : message === "forbidden" || message === "writes_blocked"
         ? 403
         : message === "volunteer_not_found"
         ? 404
