@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { AppShell } from "@/components/AppShell";
+import { getPublicSiteUrl } from "@/lib/og/shareCard";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(getPublicSiteUrl()),
   title: "Youth Republic | Pakistan's National Volunteer Network",
   description: "National youth volunteer network, verified social accreditation & university recognized impact drives across Pakistan.",
   icons: {

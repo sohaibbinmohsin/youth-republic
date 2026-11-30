@@ -2,6 +2,11 @@ import path from "node:path";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // Put share tags in the initial <head> for every client, including link
+  // preview fetchers that are not on Next's built-in bot list. The drive
+  // page already waits on the same read to render, so this does not add a
+  // second fetch.
+  htmlLimitedBots: /.*/,
   // Pin the workspace root so Turbopack doesn't walk up to the stray
   // package-lock.json in ~/Developer/rizq, outside this repo.
   turbopack: { root: path.resolve(__dirname) },

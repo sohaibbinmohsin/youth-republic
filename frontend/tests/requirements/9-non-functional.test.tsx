@@ -73,7 +73,7 @@ describe("§9 Basic role-based access — a volunteer only reaches their own dat
     }));
     const { proxy } = await import("@/proxy");
 
-    for (const path of ["/", "/opportunities", "/opportunities/opp-1", "/login", "/register"]) {
+    for (const path of ["/", "/opportunities", "/opportunities/opp-1", "/opportunities/opp-1/og/abcdef1234567890", "/login", "/register"]) {
       const res = await proxy(makeRequest(path));
       expect(res.status, `${path} should pass through`).not.toBe(307);
     }

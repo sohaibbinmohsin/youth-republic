@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { getPublicSupabaseClient } from "@/lib/supabase/publicClient";
+import { isPubliclyShareableOpportunity, PUBLIC_OPPORTUNITY_SELECT } from "./publicOpportunity";
 import { PROTOTYPE_SEED_OPPORTUNITIES, type OpportunityDetailRow } from "./opportunityData";
 
 /**
@@ -17,15 +18,13 @@ export const fetchOpportunityServer = cache(async (id: string): Promise<Opportun
     const supabase = getPublicSupabaseClient();
     const { data, error } = await supabase
       .from("opportunities")
-      .select(
-        "id, name, type, description, about, duties, eligibility, what_to_bring, location, city, venue, is_online, application_open_at, application_deadline, activity_start_at, activity_end_at, capacity, status_override, deactivated_at, organization_id, cover_image_url, application_form, organizations(id, name, about, logo_url, brand_color)"
-      )
+      .select(PUBLIC_OPPORTUNITY_SELECT)
       .eq("id", id)
       .single();
 
     if (data && !error) {
-      // Drafts are admin-only — invisible to volunteers even by direct link.
-      if ((data as { status_override?: string | null }).status_override === "draft") {
+      // Drafts and deactivated drives are admin-only, even by direct link.
+      if (!isPubliclyShareableOpportunity(data as { status_override?: string | null; deactivated_at?: string | null })) {
         return null;
       }
       return data as unknown as OpportunityDetailRow;
