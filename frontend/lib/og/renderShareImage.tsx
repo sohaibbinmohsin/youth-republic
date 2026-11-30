@@ -20,6 +20,8 @@ const MAX_COVER_BYTES = 5 * 1024 * 1024;
 export interface RenderedShareImage {
   bytes: Uint8Array;
   usedCover: boolean;
+  /** True when the primary renderer failed and this is a substitute card. */
+  fallback?: boolean;
 }
 
 interface Assets {
@@ -36,29 +38,33 @@ function toArrayBuffer(buf: Buffer): ArrayBuffer {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
 }
 
-async function readAsset(...segments: string[]): Promise<Buffer> {
-  const candidates = [
-    path.join(process.cwd(), ...segments),
-    path.join(process.cwd(), "frontend", ...segments),
-  ];
-  let last: unknown;
-  for (const candidate of candidates) {
-    try {
-      return await readFile(candidate);
-    } catch (err) {
-      last = err;
-      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-    }
+async function readTracedFile(primary: string, nested: string): Promise<Buffer> {
+  try {
+    return await readFile(primary);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    return readFile(nested);
   }
-  throw last instanceof Error ? last : new Error(`Missing asset ${segments.join("/")}`);
 }
 
 function loadAssets(): Promise<Assets> {
   assetsPromise ??= (async () => {
+    // Each path.join argument is a literal so the file tracer includes the
+    // file in the serverless bundle. A joined rest parameter is invisible to
+    // the tracer, and production then 500s on ENOENT for every drive.
     const [oswald, jost, logo] = await Promise.all([
-      readAsset("lib/og/fonts/Oswald-Bold.ttf"),
-      readAsset("lib/og/fonts/Jost-Medium.ttf"),
-      readAsset("public/assets/youth-republic-logo.png"),
+      readTracedFile(
+        path.join(process.cwd(), "lib/og/fonts/Oswald-Bold.ttf"),
+        path.join(process.cwd(), "frontend/lib/og/fonts/Oswald-Bold.ttf"),
+      ),
+      readTracedFile(
+        path.join(process.cwd(), "lib/og/fonts/Jost-Medium.ttf"),
+        path.join(process.cwd(), "frontend/lib/og/fonts/Jost-Medium.ttf"),
+      ),
+      readTracedFile(
+        path.join(process.cwd(), "public/assets/youth-republic-logo.png"),
+        path.join(process.cwd(), "frontend/public/assets/youth-republic-logo.png"),
+      ),
     ]);
     const logoHeight = 52;
     const meta = await sharp(logo).metadata();
@@ -170,12 +176,25 @@ function cardElement(input: {
       <div
         style={{
           position: "absolute",
+          top: 40,
+          left: 40,
+          width: input.logoWidth + 28,
+          height: input.logoHeight + 20,
+          display: "flex",
+          background: "rgba(20,16,12,0.32)",
+          borderRadius: 18,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
           top: 32,
           left: 32,
           display: "flex",
           background: "#ffffff",
           borderRadius: 16,
           padding: "10px 14px",
+          boxShadow: "0px 10px 24px rgba(0,0,0,0.28)",
         }}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -274,4 +293,51 @@ export async function renderShareImage(
   // enough for link-preview crawlers.
   const jpeg = await sharp(png).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
   return { bytes: new Uint8Array(jpeg), usedCover };
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+/**
+ * Card used when the Satori renderer throws. It still shows the default
+ * cover, the wordmark, and the drive title, and it does not fetch a cover.
+ */
+export async function renderFallbackShareImage(drive: ShareDrive): Promise<RenderedShareImage> {
+  const background = await defaultCoverPng(drive.type);
+  const title = escapeXml(truncateClean(drive.name, 48));
+  const description = escapeXml(shareDescription(drive, 110));
+  const overlay = Buffer.from(
+    `<svg width="${OG_IMAGE_WIDTH}" height="${OG_IMAGE_HEIGHT}" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="fade" x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stop-color="rgb(18,16,14)" stop-opacity="0.94"/>
+          <stop offset="54%" stop-color="rgb(18,16,14)" stop-opacity="0.82"/>
+          <stop offset="100%" stop-color="rgb(18,16,14)" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <rect x="0" y="344" width="${OG_IMAGE_WIDTH}" height="286" fill="url(#fade)"/>
+      <rect x="40" y="40" width="176" height="72" rx="18" fill="rgba(20,16,12,0.32)"/>
+      <rect x="32" y="32" width="176" height="72" rx="16" fill="#ffffff"/>
+      <text x="48" y="508" fill="#ffffff" font-size="42" font-family="sans-serif" font-weight="700">${title}</text>
+      <text x="48" y="562" fill="#ffffff" font-size="24" font-family="sans-serif">${description}</text>
+    </svg>`,
+  );
+  const layers: { input: Buffer; left?: number; top?: number }[] = [{ input: overlay }];
+  try {
+    const logo = await readTracedFile(
+      path.join(process.cwd(), "public/assets/youth-republic-logo.png"),
+      path.join(process.cwd(), "frontend/public/assets/youth-republic-logo.png"),
+    );
+    const resized = await sharp(logo).resize({ height: 52 }).png().toBuffer();
+    layers.push({ input: resized, left: 46, top: 42 });
+  } catch (err) {
+    console.error("share image fallback logo missing", err);
+  }
+  const jpeg = await sharp(background).composite(layers).jpeg({ quality: 84, mozjpeg: true }).toBuffer();
+  return { bytes: new Uint8Array(jpeg), usedCover: false, fallback: true };
 }
