@@ -8,29 +8,13 @@ import {
   previewRevision,
   toShareDrive,
 } from "@/lib/og/shareCard";
+import { readShareImageCache, rememberShareImage } from "@/lib/og/shareImageCache";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ID_RE = /^[A-Za-z0-9-]{1,80}$/;
 const REVISION_RE = /^[A-Za-z0-9_-]{8,32}$/;
-
-const MAX_CACHED = 32;
-const imageCache = new Map<string, Uint8Array>();
-
-export function clearShareImageCache(): void {
-  imageCache.clear();
-}
-
-function remember(key: string, bytes: Uint8Array): void {
-  imageCache.delete(key);
-  imageCache.set(key, bytes);
-  while (imageCache.size > MAX_CACHED) {
-    const oldest = imageCache.keys().next().value;
-    if (oldest === undefined) break;
-    imageCache.delete(oldest);
-  }
-}
 
 function imageResponse(bytes: Uint8Array, cacheControl: string): Response {
   return new Response(bytes.slice(), {
@@ -69,18 +53,16 @@ export async function GET(
   }
 
   const cacheKey = `${id}:${current}`;
-  const cached = imageCache.get(cacheKey);
+  const cached = readShareImageCache(cacheKey);
   const expectsCover = isFetchableCoverUrl(drive.coverImageUrl);
   if (cached) {
-    imageCache.delete(cacheKey);
-    imageCache.set(cacheKey, cached);
     return imageResponse(cached, cacheControlForShareImage(expectsCover, true));
   }
 
   try {
     const rendered = await renderShareImage(drive);
     const cacheControl = cacheControlForShareImage(expectsCover, rendered.usedCover);
-    if (cacheControl.includes("immutable")) remember(cacheKey, rendered.bytes);
+    if (cacheControl.includes("immutable")) rememberShareImage(cacheKey, rendered.bytes);
     return imageResponse(rendered.bytes, cacheControl);
   } catch (err) {
     console.error("share image failed", err instanceof Error ? err.message : "unknown");

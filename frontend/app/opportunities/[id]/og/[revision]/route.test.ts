@@ -35,7 +35,8 @@ vi.mock("@/lib/og/renderShareImage", () => ({
 
 import { fetchOpportunityServer } from "@/lib/opportunityDataServer";
 import { renderShareImage } from "@/lib/og/renderShareImage";
-import { GET, clearShareImageCache } from "./route";
+import { clearShareImageCache } from "@/lib/og/shareImageCache";
+import { GET } from "./route";
 
 function call(id: string, revision: string) {
   return GET(new Request(`http://localhost/opportunities/${id}/og/${revision}`), {
