@@ -268,4 +268,45 @@ describe("NoticeboardHub", () => {
     expect(screen.getByRole("heading", { level: 3, name: "School Chapter Drive" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "Aitchison Reading Circle" })).not.toBeInTheDocument();
   });
+
+  it("matches a multi-city drive against each of its cities", () => {
+    const opps: OpportunityItem[] = [
+      {
+        id: "opp-many",
+        name: "Ramazan Dastarkhawan",
+        type: "community",
+        location: "Lahore, Karachi, Islamabad",
+        city: "Lahore, Karachi, Islamabad",
+        organizationId: "org-1",
+        organizationName: "Green Crescent",
+        computedStatus: "open",
+        createdAt: "2026-09-06T10:00:00Z",
+      },
+      {
+        id: "opp-murree",
+        name: "Murree Planting",
+        type: "environment",
+        location: "Murree",
+        city: "Murree",
+        organizationId: "org-2",
+        organizationName: "Rizq",
+        computedStatus: "open",
+        createdAt: "2026-09-06T09:00:00Z",
+      },
+    ];
+
+    render(<NoticeboardHub initialOpportunities={opps} />);
+
+    const cityCheckbox = (name: string) =>
+      screen.queryAllByRole("checkbox", { name: (accessibleName) => accessibleName === name });
+
+    expect(cityCheckbox("Lahore, Karachi, Islamabad")).toHaveLength(0);
+    expect(cityCheckbox("Lahore")).toHaveLength(1);
+    expect(cityCheckbox("Karachi")).toHaveLength(1);
+
+    fireEvent.click(cityCheckbox("Karachi")[0]);
+
+    expect(screen.getByRole("heading", { level: 3, name: "Ramazan Dastarkhawan" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3, name: "Murree Planting" })).not.toBeInTheDocument();
+  });
 });

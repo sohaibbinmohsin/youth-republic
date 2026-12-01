@@ -185,6 +185,40 @@ describe("OpportunityCard", () => {
     expect(screen.queryByText(/in person/i)).not.toBeInTheDocument();
   });
 
+  it("lists two cities with commas and switches to Multiple cities from the third", () => {
+    const { rerender } = render(
+      <OpportunityCard
+        opportunity={{
+          id: "opp-two-cities",
+          name: "Ramazan Dastarkhawan",
+          type: "community",
+          city: "Lahore, Karachi",
+          venue: "Community Hall",
+          organizationName: "Rizq",
+          computedStatus: "open",
+        }}
+      />,
+    );
+    expect(screen.getByText("Community Hall, Lahore, Karachi")).toBeInTheDocument();
+
+    rerender(
+      <OpportunityCard
+        opportunity={{
+          id: "opp-many-cities",
+          name: "Ramazan Dastarkhawan",
+          type: "community",
+          city: "Lahore, Karachi, Islamabad",
+          venue: "Community Hall",
+          organizationName: "Rizq",
+          computedStatus: "open",
+        }}
+      />,
+    );
+    expect(screen.getByText("Multiple cities")).toBeInTheDocument();
+    expect(screen.queryByText(/Community Hall/)).not.toBeInTheDocument();
+    expect(screen.queryByText("Lahore, Karachi, Islamabad")).not.toBeInTheDocument();
+  });
+
   it("renders normal case category tag on top-left of the card", () => {
     render(
       <OpportunityCard

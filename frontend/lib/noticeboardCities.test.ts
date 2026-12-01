@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { collectNoticeboardCities, noticeboardFilterCity } from "./noticeboardCities";
+import {
+  MULTIPLE_CITIES_LABEL,
+  cardCityLabel,
+  collectNoticeboardCities,
+  driveCityDetailLabel,
+  noticeboardDriveCities,
+  noticeboardFilterCity,
+} from "./noticeboardCities";
 
 describe("noticeboardFilterCity", () => {
   it("uses the city field when the drive has a separate city", () => {
@@ -77,5 +84,36 @@ describe("collectNoticeboardCities", () => {
     expect(cities).toContain("Islamabad");
     expect(cities).toContain("Rawalpindi");
     expect(cities).toContain("Murree");
+  });
+
+  it("lists every city from a comma-separated drive without making the whole string one city", () => {
+    const cities = collectNoticeboardCities([
+      { city: "Lahore, Karachi, Islamabad", location: "Lahore, Karachi, Islamabad · Community Hall" },
+    ]);
+
+    expect(cities.filter((city) => city === "Lahore")).toEqual(["Lahore"]);
+    expect(cities).toContain("Karachi");
+    expect(cities).toContain("Islamabad");
+    expect(cities).not.toContain("Lahore, Karachi, Islamabad");
+    expect(cities).not.toContain("Community Hall");
+  });
+});
+
+describe("noticeboardDriveCities", () => {
+  it("splits a multi-city drive and still treats City - Venue as one city", () => {
+    expect(noticeboardDriveCities({ city: "Lahore, Karachi", location: "Lahore, Karachi" })).toEqual([
+      "Lahore",
+      "Karachi",
+    ]);
+    expect(
+      noticeboardDriveCities({
+        city: "Karachi - The City School PAF Chapter",
+        location: "Karachi - The City School PAF Chapter",
+      }),
+    ).toEqual(["Karachi"]);
+    expect(cardCityLabel(["Lahore", "Karachi"])).toBe("Lahore, Karachi");
+    expect(cardCityLabel(["Lahore", "Karachi", "Islamabad"])).toBe(MULTIPLE_CITIES_LABEL);
+    expect(driveCityDetailLabel(1)).toBe("City");
+    expect(driveCityDetailLabel(3)).toBe("Cities");
   });
 });

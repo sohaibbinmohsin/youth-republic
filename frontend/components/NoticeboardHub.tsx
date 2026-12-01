@@ -3,7 +3,7 @@
 import { useState, useMemo } from "react";
 import { OpportunityCard } from "./OpportunityCard";
 import { OpportunityCardSkeleton } from "./OpportunityCardSkeleton";
-import { collectNoticeboardCities, noticeboardFilterCity } from "@/lib/noticeboardCities";
+import { collectNoticeboardCities, noticeboardDriveCities } from "@/lib/noticeboardCities";
 import { getOpportunityTier, isClosingSoon } from "@/lib/opportunityStatus";
 
 export interface OpportunityItem {
@@ -130,11 +130,13 @@ export function NoticeboardHub({ initialOpportunities, isLoading = false }: Noti
         if (!matchesOrg) return false;
       }
 
-      // Cities — match the same city the filter lists, including drives whose
-      // only location is a combined "City - Venue" string.
+      // Cities — a drive in several cities matches any one of them. A combined
+      // "City - Venue" string still counts as that one city.
       if (selectedCities.length > 0) {
-        const oppCity = noticeboardFilterCity(opp)?.toLowerCase() ?? "";
-        const matchesCity = selectedCities.some((c) => oppCity === c.toLowerCase());
+        const oppCities = noticeboardDriveCities(opp);
+        const matchesCity = selectedCities.some((c) =>
+          oppCities.some((city) => city.toLowerCase() === c.toLowerCase()),
+        );
         if (!matchesCity) return false;
       }
 
