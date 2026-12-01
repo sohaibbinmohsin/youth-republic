@@ -83,7 +83,7 @@ describe("RegisterPage", () => {
 
   it("continues to portfolio details when signUp returns a session", async () => {
     signUp.mockResolvedValue({
-      data: { session: { access_token: "tok123" }, user: { email: "ayesha@example.com" } },
+      data: { session: { access_token: "tok123" }, user: { email: "ayesha@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" } },
       error: null,
     });
     const user = userEvent.setup();
@@ -100,7 +100,7 @@ describe("RegisterPage", () => {
     expect(screen.queryByText(/failed to create account/i)).not.toBeInTheDocument();
   });
 
-  it("continues to portfolio details and shows the confirmation note when no session is returned", async () => {
+  it("shows the email-sent screen instead of portfolio details when no session is returned", async () => {
     signUp.mockResolvedValue({
       data: { user: { id: "user-1", email: "ayesha@example.com" }, session: null },
       error: null,
@@ -114,14 +114,16 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Confirm password"), "Password123!");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByRole("heading", { name: "Build your portfolio" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent(/we sent a confirmation link to/i);
     expect(screen.getByRole("status")).toHaveTextContent("ayesha@example.com");
     expect(screen.getByText(/youth-republic@themohsinproject.org/)).toBeInTheDocument();
-    expect(screen.getByText("Unverified")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Check your email" })).not.toBeInTheDocument();
-    expect(screen.getByLabelText("Email")).not.toHaveAttribute("readonly");
+    const resend = screen.getByRole("button", { name: "Resend email" });
+    expect(resend).toHaveClass("btn--primary");
+    expect(screen.queryByRole("heading", { name: "Build your portfolio" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Portfolio details")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Phone")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skip for now" })).not.toBeInTheDocument();
   });
 
   it("resends the signup confirmation to the address they entered", async () => {
@@ -137,10 +139,7 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Password"), "Password123!");
     await user.type(screen.getByLabelText("Confirm password"), "Password123!");
     await user.click(screen.getByRole("button", { name: "Create account" }));
-    const emailField = await screen.findByLabelText("Email");
-    await user.clear(emailField);
-    await user.type(emailField, "ayesha@example.com");
-    await user.click(screen.getByRole("button", { name: "Resend verification email" }));
+    await user.click(await screen.findByRole("button", { name: "Resend email" }));
 
     await waitFor(() => {
       expect(resend).toHaveBeenCalledWith({
@@ -157,7 +156,7 @@ describe("RegisterPage", () => {
   it("retries signup without a redirect when the allow list rejects it and still continues if a session is returned", async () => {
     signUp
       .mockResolvedValueOnce({ data: { session: null, user: null }, error: { message: "redirect url is not allowed" } })
-      .mockResolvedValueOnce({ data: { session: { access_token: "tok123" }, user: {} }, error: null });
+      .mockResolvedValueOnce({ data: { session: { access_token: "tok123" }, user: { email_confirmed_at: "2026-01-01T00:00:00Z" } }, error: null });
     const user = userEvent.setup();
     render(<RegisterPage />);
 
@@ -232,21 +231,21 @@ describe("RegisterPage", () => {
     mockSearchParams = new URLSearchParams("redirectTo=%2Fapply%2Fopp123");
     getSession.mockResolvedValue({
       data: {
-        session: { access_token: "tok123", user: { email: "ayesha@example.com", user_metadata: { full_name: "Ayesha Khan" } } },
+        session: { access_token: "tok123", user: { email: "ayesha@example.com", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { full_name: "Ayesha Khan" } } },
       },
     });
     render(<RegisterPage />);
 
     expect(await screen.findByRole("button", { name: "Save & continue to apply" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Skip for now" })).not.toBeInTheDocument();
-    expect(screen.getByText("Apply")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Complete your profile" })).toBeInTheDocument();
   });
 
   it("preserves recorded session journey for Step 2 Skip action when not an apply route", async () => {
     recordReturnUrl("/opportunities/ffd9cb51-8b8d-4914-9906-4a9dc124c59e");
     getSession.mockResolvedValue({
       data: {
-        session: { access_token: "tok123", user: { email: "ayesha@example.com", user_metadata: { full_name: "Ayesha Khan" } } },
+        session: { access_token: "tok123", user: { email: "ayesha@example.com", email_confirmed_at: "2026-01-01T00:00:00Z", user_metadata: { full_name: "Ayesha Khan" } } },
       },
     });
     const user = userEvent.setup();
