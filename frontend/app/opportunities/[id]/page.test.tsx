@@ -155,3 +155,50 @@ describe("OpportunityDetailPage share metadata", () => {
     expect(meta).toEqual({});
   });
 });
+
+describe("OpportunityDetailPage cover", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("keeps the home poster under a cover so a failed image cannot show a broken icon", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-funfair",
+      name: "Funfair Fundraising",
+      type: "environment",
+      cover_image_url: "https://assets.yr.org/opportunity_covers/funfair/missing.webp",
+      organizations: { name: "Green Crescent", brand_color: "#0B7A3B", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-funfair" }) });
+    const { container } = render(jsx);
+    const frame = container.querySelector(".detail-cover__frame") as HTMLElement;
+
+    expect(frame.querySelector("img")).toBeNull();
+    expect(frame.querySelector(".duotone-poster.env")).toBeInTheDocument();
+    const photo = frame.querySelector(".detail-cover__photo") as HTMLElement;
+    expect(photo).toHaveAttribute("role", "img");
+    expect(photo).toHaveAttribute("aria-label", "Funfair Fundraising");
+    expect(photo.style.backgroundImage).toContain("funfair/missing.webp");
+    expect(container.querySelector(".detail-cover__top-tag")).toHaveTextContent("Environment");
+    expect(container.querySelector(".detail-cover__org-badge")).toHaveTextContent("Green Crescent");
+    expect(screen.getByRole("heading", { name: "Funfair Fundraising" })).toBeInTheDocument();
+  });
+
+  it("shows only the home poster when a drive has no cover", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-plain",
+      name: "Beach Cleanup",
+      type: "environment",
+      cover_image_url: "  ",
+      organizations: { name: "Green Crescent", brand_color: "#0B7A3B", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-plain" }) });
+    const { container } = render(jsx);
+    const frame = container.querySelector(".detail-cover__frame") as HTMLElement;
+    expect(frame.querySelector(".duotone-poster.env")).toBeInTheDocument();
+    expect(frame.querySelector(".detail-cover__photo")).toBeNull();
+    expect(frame.querySelector("img")).toBeNull();
+  });
+});

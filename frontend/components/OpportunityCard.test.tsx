@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from "@testing-library/react";
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { OpportunityCard } from "./OpportunityCard";
 
 describe("OpportunityCard", () => {
@@ -330,6 +330,59 @@ describe("OpportunityCard", () => {
     fireEvent.error(img);
     expect(container.querySelector("img.oc-cover-img")).toBeNull();
     expect(container.querySelector(".duotone-poster")).toBeInTheDocument();
+  });
+
+  it("uses DuotoneArt when the cover already failed before the error listener attached", () => {
+    const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    const naturalWidth = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(0);
+    try {
+      const { container } = render(
+        <OpportunityCard
+          opportunity={{
+            id: "opp-already-failed",
+            name: "Funfair Fundraising",
+            type: "environment",
+            organizationName: "Green Crescent",
+            computedStatus: "open",
+            coverImageUrl: "https://assets.yr.org/opportunity_covers/funfair/missing.webp",
+          }}
+        />,
+      );
+      expect(container.querySelector("img.oc-cover-img")).toBeNull();
+      expect(container.querySelector(".duotone-poster.env")).toBeInTheDocument();
+      expect(screen.getByText("Environment")).toBeInTheDocument();
+      expect(screen.getByText("Funfair Fundraising")).toBeInTheDocument();
+    } finally {
+      complete.mockRestore();
+      naturalWidth.mockRestore();
+    }
+  });
+
+  it("shows a cover that finished loading before the load listener attached", () => {
+    const complete = vi.spyOn(HTMLImageElement.prototype, "complete", "get").mockReturnValue(true);
+    const naturalWidth = vi.spyOn(HTMLImageElement.prototype, "naturalWidth", "get").mockReturnValue(800);
+    try {
+      const { container } = render(
+        <OpportunityCard
+          opportunity={{
+            id: "opp-already-loaded",
+            name: "Tree Planting",
+            type: "environment",
+            organizationName: "Rizq",
+            computedStatus: "open",
+            coverImageUrl: "https://assets.yr.org/opportunity_covers/x/uuid.webp",
+          }}
+        />,
+      );
+      const img = container.querySelector("img.oc-cover-img") as HTMLImageElement;
+      expect(img).toBeInTheDocument();
+      expect(img).toHaveStyle({ opacity: "1" });
+      expect(container.querySelector(".oc-cover-shimmer")).toBeNull();
+      expect(container.querySelector(".duotone-poster")).toBeNull();
+    } finally {
+      complete.mockRestore();
+      naturalWidth.mockRestore();
+    }
   });
 
   it("renders organization logo image when organizationLogoUrl is present", () => {
