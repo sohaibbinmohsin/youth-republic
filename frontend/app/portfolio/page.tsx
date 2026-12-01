@@ -12,7 +12,7 @@ import { CITIES, INSTITUTIONS } from "@/lib/formDatasets";
 import { isValidCnic } from "@/lib/cnicUtils";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
 import { CnicUploadField } from "@/components/CnicUploadField";
-import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
+import { getAttachment, getIdentityDocumentOnFile, getVolunteerPortfolio } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
@@ -62,6 +62,7 @@ interface ActivitySession {
   verified: boolean;
   status: string;
   note: string | null;
+  photoAttachmentIds: string[];
 }
 
 interface ProgrammeItem {
@@ -230,6 +231,33 @@ function formatYrCode(rawCode?: string | null, userId?: string | null): string {
   if (rawCode && rawCode.startsWith("YR-")) return rawCode;
   const cleanId = (userId || "YR").replace(/[^A-Za-z0-9]/g, "").slice(0, 5).toUpperCase();
   return `YR-${cleanId || "VOL01"}`;
+}
+
+function ClaimPhoto({
+  attachmentId,
+  accessToken,
+}: {
+  attachmentId: string;
+  accessToken: string;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAttachment({ attachmentId }, accessToken)
+      .then((result) => {
+        if (!cancelled) setUrl(result.url);
+      })
+      .catch(() => {
+        if (!cancelled) setUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attachmentId, accessToken]);
+
+  if (!url) return null;
+  return <img src={url} alt="Photo from this hours claim" className="session__photo" />;
 }
 
 /** Shimmer rows shown in a tab body while loadAll() is still running. */
@@ -512,6 +540,20 @@ export default function PortfolioPage() {
         hourRows = [];
       }
 
+      const photosByHour = new Map<string, string[]>();
+      try {
+        const portfolio = await getVolunteerPortfolio(sessionData.session.access_token);
+        for (const programme of portfolio.programmes ?? []) {
+          for (const session of programme.sessions ?? []) {
+            if (session.photoAttachmentIds?.length) {
+              photosByHour.set(session.id, session.photoAttachmentIds);
+            }
+          }
+        }
+      } catch {
+        // The hours list still renders when the photo lookup fails.
+      }
+
       const programmeMap = new Map<string, ProgrammeItem>();
 
       partRows.forEach((p: any) => {
@@ -582,6 +624,7 @@ export default function PortfolioPage() {
           verified: isVer,
           status: h.verification_status,
           note: h.note ?? null,
+          photoAttachmentIds: photosByHour.get(h.id) ?? [],
         });
         prg.hoursTotal += Number(h.hours_submitted || 0);
         if (isVer) prg.hoursVerified += Number(h.hours_verified || 0);
@@ -965,6 +1008,13 @@ export default function PortfolioPage() {
                                     )}
                                   </div>
                                   {s.note && <div className="session__note">{s.note}</div>}
+                                  {s.photoAttachmentIds.map((attachmentId) => (
+                                    <ClaimPhoto
+                                      key={attachmentId}
+                                      attachmentId={attachmentId}
+                                      accessToken={accessToken}
+                                    />
+                                  ))}
                                 </li>
                               );
                             })}

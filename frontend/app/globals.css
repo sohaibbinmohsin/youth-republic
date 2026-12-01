@@ -1015,6 +1015,29 @@ select {
   .log-hours__row { grid-template-columns: 1fr; gap: 0; }
 }
 .log-hours__optional { color: var(--ink-2); font-weight: 400; }
+.log-hours__photo-remove {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  margin-top: .35rem;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: .8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.log-hours__preview,
+.session__photo {
+  display: block;
+  margin-top: .55rem;
+  max-width: 220px;
+  max-height: 160px;
+  width: auto;
+  height: auto;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
 
 /* Field Error & Validation States */
 .field.has-error input,
