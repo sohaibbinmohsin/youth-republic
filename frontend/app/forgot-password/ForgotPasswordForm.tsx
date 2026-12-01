@@ -67,23 +67,23 @@ export default function ForgotPasswordForm() {
           </p>
 
           {sentTo ? (
-            <div className="form-narrow">
+            <div>
               <p>
-                We sent a password reset link to <strong>{sentTo}</strong>.
+                We sent a password reset link to{" "}
+                <strong style={{ whiteSpace: "nowrap" }}>{sentTo}</strong>.
               </p>
-              <p className="hint">The message is from Youth Republic ({FROM_EMAIL}).</p>
-              <p className="altline" style={{ marginTop: "1.25rem", textAlign: "center" }}>
-                <Link href={loginHref}>Back to sign in</Link>
+              <p className="hint">
+                The message is from Youth Republic (
+                <span style={{ whiteSpace: "nowrap" }}>{FROM_EMAIL}</span>).
               </p>
-              <p className="altline" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-                <button
-                  type="button"
-                  onClick={() => setSentTo(null)}
-                  style={{ background: "none", border: 0, padding: 0, color: "inherit", font: "inherit", cursor: "pointer", textDecoration: "underline" }}
-                >
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", marginTop: "1.25rem", maxWidth: "440px" }}>
+                <Link href={loginHref} className="btn btn--primary btn--block">
+                  Back to sign in
+                </Link>
+                <button type="button" className="btn btn--ghost btn--block" onClick={() => setSentTo(null)}>
                   Use a different email
                 </button>
-              </p>
+              </div>
             </div>
           ) : (
             <form className="form-narrow" onSubmit={handleSubmit} noValidate>
