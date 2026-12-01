@@ -3,6 +3,7 @@
 import { useState, useMemo } from "react";
 import { OpportunityCard } from "./OpportunityCard";
 import { OpportunityCardSkeleton } from "./OpportunityCardSkeleton";
+import { collectNoticeboardCities, noticeboardFilterCity } from "@/lib/noticeboardCities";
 import { getOpportunityTier, isClosingSoon } from "@/lib/opportunityStatus";
 
 export interface OpportunityItem {
@@ -57,17 +58,10 @@ export function NoticeboardHub({ initialOpportunities, isLoading = false }: Noti
     ).sort((a, b) => a.localeCompare(b));
   }, [initialOpportunities]);
 
-  const availableCities = useMemo(() => {
-    const defaults = ["Lahore", "Islamabad", "Karachi", "Rawalpindi", "Murree"];
-    const fromOpps = Array.from(
-      new Set(
-        (initialOpportunities ?? [])
-          .map((o) => o.location)
-          .filter((loc): loc is string => loc != null && loc.toLowerCase() !== "online")
-      )
-    );
-    return Array.from(new Set([...defaults, ...fromOpps]));
-  }, [initialOpportunities]);
+  const availableCities = useMemo(
+    () => collectNoticeboardCities(initialOpportunities),
+    [initialOpportunities],
+  );
 
   function toggleType(type: string) {
     setSelectedTypes((prev) =>
@@ -136,10 +130,11 @@ export function NoticeboardHub({ initialOpportunities, isLoading = false }: Noti
         if (!matchesOrg) return false;
       }
 
-      // Cities
+      // Cities — match the same city the filter lists, including drives whose
+      // only location is a combined "City - Venue" string.
       if (selectedCities.length > 0) {
-        const loc = opp.location?.toLowerCase() ?? "";
-        const matchesCity = selectedCities.some((c) => loc.includes(c.toLowerCase()));
+        const oppCity = noticeboardFilterCity(opp)?.toLowerCase() ?? "";
+        const matchesCity = selectedCities.some((c) => oppCity === c.toLowerCase());
         if (!matchesCity) return false;
       }
 

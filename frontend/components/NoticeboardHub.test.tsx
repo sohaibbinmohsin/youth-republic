@@ -208,4 +208,64 @@ describe("NoticeboardHub", () => {
     expect(livePills[0]).toHaveClass("live-pill");
     expect(livePills[0]).toHaveAttribute("title", "Drive in progress");
   });
+
+  it("lists each city once and groups a City - Venue drive under that city", () => {
+    const opps: OpportunityItem[] = [
+      {
+        id: "opp-khi",
+        name: "Beach Cleanup",
+        type: "environment",
+        location: "Karachi",
+        city: "Karachi",
+        organizationId: "org-1",
+        organizationName: "Green Crescent",
+        computedStatus: "open",
+        createdAt: "2026-09-06T10:00:00Z",
+      },
+      {
+        id: "opp-khi-venue",
+        name: "School Chapter Drive",
+        type: "education",
+        location: "Karachi - The City School PAF Chapter",
+        city: "Karachi - The City School PAF Chapter",
+        organizationId: "org-1",
+        organizationName: "Green Crescent",
+        computedStatus: "open",
+        createdAt: "2026-09-06T09:00:00Z",
+      },
+      {
+        id: "opp-lhe-venue",
+        name: "Aitchison Reading Circle",
+        type: "education",
+        location: "Lahore - Aitchison Chapter",
+        city: null,
+        organizationId: "org-2",
+        organizationName: "Rizq",
+        computedStatus: "open",
+        createdAt: "2026-09-06T08:00:00Z",
+      },
+    ];
+
+    render(<NoticeboardHub initialOpportunities={opps} />);
+
+    const cityCheckbox = (name: string) =>
+      screen.queryAllByRole("checkbox", { name: (accessibleName) => accessibleName === name });
+
+    expect(cityCheckbox("Karachi")).toHaveLength(1);
+    expect(cityCheckbox("Lahore")).toHaveLength(1);
+    expect(cityCheckbox("Karachi - The City School PAF Chapter")).toHaveLength(0);
+    expect(cityCheckbox("Lahore - Aitchison Chapter")).toHaveLength(0);
+    expect(cityCheckbox("The City School PAF Chapter")).toHaveLength(0);
+    expect(cityCheckbox("Aitchison Chapter")).toHaveLength(0);
+
+    // The card location line still shows the stored location, not the filter city.
+    expect(screen.getByText("Karachi - The City School PAF Chapter")).toBeInTheDocument();
+    expect(screen.getByText("Lahore - Aitchison Chapter")).toBeInTheDocument();
+
+    fireEvent.click(cityCheckbox("Karachi")[0]);
+
+    expect(screen.getByRole("heading", { level: 3, name: "Beach Cleanup" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 3, name: "School Chapter Drive" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 3, name: "Aitchison Reading Circle" })).not.toBeInTheDocument();
+  });
 });
