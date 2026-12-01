@@ -65,4 +65,24 @@ describe("SensitiveFieldEditor", () => {
       expect(onUpdated).not.toHaveBeenCalled();
     });
   });
+
+  it("shows a Verified tag beside the label without locking the field", () => {
+    render(
+      <SensitiveFieldEditor
+        fieldName="id_doc_number"
+        fieldLabel="CNIC number"
+        currentValue="35202-1234567-1"
+        accessToken="session-token"
+        onUpdated={vi.fn()}
+        verified
+      />,
+    );
+
+    const input = screen.getByLabelText("CNIC number");
+    expect(input).toHaveValue("35202-1234567-1");
+    expect(input).not.toHaveAttribute("readonly");
+    const labelRow = input.closest(".field")?.querySelector(".field-verified-label");
+    expect(labelRow).toHaveTextContent("CNIC number");
+    expect(labelRow).toHaveTextContent("Verified");
+  });
 });

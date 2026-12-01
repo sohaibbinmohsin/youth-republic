@@ -1130,6 +1130,21 @@ input[type="password"].dots-placeholder::placeholder,
 @media (max-width: 720px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
 
+/* Identification type and number share a row. The number's Verified pill stays
+   in its own cell: the label wraps, the pill does not sit on the other field. */
+.grid-2.identity-pair { gap: 1rem; }
+.grid-2.identity-pair > .field { margin-bottom: 0; min-width: 0; }
+.field-verified-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.field-verified-label > label { margin-bottom: 0; min-width: 0; }
+.field-verified-label > .pill { flex-shrink: 0; }
+
 .field .upload { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; width: 100%; margin: 0; font-weight: 400; font-size: 1rem; }
 .upload input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .upload__btn { display: inline-flex; align-items: center; line-height: 1; border: 1px solid var(--line); border-radius: var(--radius-btn); padding: .58rem .95rem; font-size: .9rem; font-weight: 500; cursor: pointer; background: var(--bg); }
