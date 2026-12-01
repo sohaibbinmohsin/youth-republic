@@ -29,6 +29,7 @@ export interface OpportunitySummary {
 }
 
 import { DuotoneArt, getOrgConfig } from "./DuotoneArt";
+import { readCoverImageStatus } from "@/lib/coverImage";
 import { isDisplayableLogo } from "@/lib/orgLogo";
 import {
   MULTIPLE_CITIES_LABEL,
@@ -72,6 +73,7 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
     ? `${venue}, ${city}`
     : city || venue || "Lahore";
 
+  const coverUrl = opportunity.coverImageUrl?.trim() ?? "";
   const causeKey = (opportunity.type || "").toLowerCase();
   const tagClass =
     causeKey === "environment" ? "tag--env" :
@@ -88,7 +90,7 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
       {/* 16:9 Media Frame with Locked Duo-Tone Poster */}
       <div className="oc-card__media">
         <div className="oc-card__media-inner">
-          {opportunity.coverImageUrl && !imgError ? (
+          {coverUrl && !imgError ? (
             <>
               {!imgLoaded && (
                 <div
@@ -98,12 +100,18 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
               )}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={opportunity.coverImageUrl}
+                src={coverUrl}
                 alt={opportunity.name}
                 loading="lazy"
                 decoding="async"
                 className="oc-cover-img"
                 style={{ opacity: imgLoaded ? 1 : 0, transition: "opacity 0.2s ease" }}
+                ref={(node) => {
+                  if (!node) return;
+                  const status = readCoverImageStatus(node);
+                  if (status === "loaded") setImgLoaded(true);
+                  else if (status === "failed") setImgError(true);
+                }}
                 onLoad={() => setImgLoaded(true)}
                 onError={() => setImgError(true)}
               />

@@ -699,6 +699,14 @@ select {
   object-fit: cover;
   display: block;
 }
+.detail-cover__photo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
 .detail-cover__frame .duotone-poster {
   padding: 2rem;
   border-radius: var(--radius-card);

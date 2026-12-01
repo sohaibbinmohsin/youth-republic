@@ -11,6 +11,7 @@ import { LiveIndicator } from "@/components/LiveIndicator";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { isDisplayableLogo } from "@/lib/orgLogo";
 import { DuotoneArt, getOrgConfig } from "@/components/DuotoneArt";
+import { coverBackgroundImage } from "@/lib/coverImage";
 import { fetchOpportunityServer as fetchOpportunity } from "@/lib/opportunityDataServer";
 import { ApplyHint } from "@/components/ApplyHint";
 import { buildOpportunityShareMetadata, getPublicSiteUrl, toShareDrive } from "@/lib/og/shareCard";
@@ -92,6 +93,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     activityEndAt: opp.activity_end_at,
   });
 
+  const coverImage = coverBackgroundImage(opp.cover_image_url);
   const cityLabel = cardCityLabel(driveCities);
   const locationDisplay = opp.is_online
     ? "Online"
@@ -113,16 +115,17 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       {/* Clean Top Cover Banner with Logo Layover */}
       <div className="detail-cover">
         <div className="detail-cover__frame">
-          {opp.cover_image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={opp.cover_image_url}
-              alt={opp.name}
-              loading="lazy"
-              decoding="async"
+          {/* Same poster the noticeboard uses when a drive has no cover.
+              It stays underneath the photo so a missing or failed file
+              shows that poster instead of a broken-image icon. */}
+          <DuotoneArt type={opp.type} monogram={orgMonogram} isDetail={true} />
+          {coverImage && (
+            <div
+              className="detail-cover__photo"
+              role="img"
+              aria-label={opp.name}
+              style={{ backgroundImage: coverImage }}
             />
-          ) : (
-            <DuotoneArt type={opp.type} monogram={orgMonogram} isDetail={true} />
           )}
         </div>
 
