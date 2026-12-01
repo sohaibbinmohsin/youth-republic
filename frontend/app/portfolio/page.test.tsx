@@ -26,8 +26,6 @@ interface Fixtures {
     dob?: string | null;
     id_doc_type?: string | null;
     id_doc_number?: string | null;
-    id_doc_type?: string | null;
-    id_doc_number?: string | null;
     emergency_contact?: { name: string; phone: string } | null;
   } | null;
   totalVerifiedHours: number;
