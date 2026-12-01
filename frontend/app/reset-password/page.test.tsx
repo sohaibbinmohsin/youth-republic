@@ -58,10 +58,13 @@ describe("ResetPasswordPage", () => {
   it("shows the new-password form for a recovery session", async () => {
     mockSearchParams = new URLSearchParams("recovery=1");
     getSession.mockResolvedValue({
-      data: { session: { user: { id: "user-1" } } },
+      data: { session: { user: { id: "user-1", email: "sohaibbinmohsin@gmail.com" } } },
     });
     render(<ResetPasswordPage />);
-    expect(await screen.findByLabelText(/^new password/i)).toBeInTheDocument();
+    const emailField = await screen.findByLabelText(/^email$/i);
+    expect(emailField).toHaveValue("sohaibbinmohsin@gmail.com");
+    expect(emailField).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^confirm new password/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set new password" })).toBeInTheDocument();
   });
