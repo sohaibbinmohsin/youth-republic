@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ApplyForm } from "./ApplyForm";
 import * as edgeFunctions from "@/lib/edgeFunctions";
+import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
 import type { OpportunityDetailRow } from "@/lib/opportunityData";
 
 vi.mock("@/lib/supabase/browserClient", () => ({
@@ -107,6 +108,32 @@ describe("ApplyForm (dynamic)", () => {
       );
       expect(onSuccess).toHaveBeenCalled();
     });
+  });
+
+  it("blocks submit when the email is unverified and still allows a draft", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        emailVerified={false}
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{ emergencyContactName: "Fatima Khan", emergencyContactPhone: "0300-1111111" }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I care about this cause.");
+    await user.click(screen.getByLabelText("Evening"));
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(UNVERIFIED_APPLY_MESSAGE);
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText(/Draft saved/i)).toBeInTheDocument();
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
   });
 
   it("blocks submission and highlights the missing required fields (client-side)", async () => {

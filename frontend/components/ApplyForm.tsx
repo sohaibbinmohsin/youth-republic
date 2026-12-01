@@ -22,6 +22,7 @@ import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
 import { INSTITUTIONS, CITIES, PAKISTAN_PROVINCES, COUNTRIES } from "@/lib/formDatasets";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
+import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
 
 export interface VolunteerInitialProfile {
   id?: string;
@@ -97,6 +98,7 @@ export const ApplyForm = forwardRef<
     initialAnswers?: Record<string, AnswerValue> | null;
     initialProfileDraft?: Partial<ProfileDraftState> | null;
     onDirtyChange?: (dirty: boolean) => void;
+    emailVerified?: boolean;
     children?: React.ReactNode;
     summaryCard?: React.ReactNode;
   }
@@ -110,6 +112,7 @@ export const ApplyForm = forwardRef<
     initialAnswers,
     initialProfileDraft,
     onDirtyChange,
+    emailVerified,
     children,
     summaryCard,
   },
@@ -374,6 +377,12 @@ export const ApplyForm = forwardRef<
     setSubmitting(true);
 
     try {
+      if (emailVerified === false) {
+        setError(UNVERIFIED_APPLY_MESSAGE);
+        setSubmitting(false);
+        return;
+      }
+
       const currentErrors: Record<string, string> = {};
 
       // 1. Validate pending profile details if requested
@@ -520,6 +529,8 @@ export const ApplyForm = forwardRef<
       if (err instanceof ValidationError) {
         setFieldErrors(err.fieldErrors);
         setError("Please fix the highlighted fields.");
+      } else if (err instanceof Error && err.message === "email_unverified") {
+        setError(UNVERIFIED_APPLY_MESSAGE);
       } else {
         setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
       }

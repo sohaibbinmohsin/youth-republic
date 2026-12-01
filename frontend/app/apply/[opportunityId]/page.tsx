@@ -15,6 +15,7 @@ import {
 import { computeOpportunityStatus } from "@/lib/opportunityStatus";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import ApplyLoading from "./loading";
+import { isEmailVerified } from "@/lib/emailVerification";
 
 export default function ApplyPage({ params }: { params: Promise<{ opportunityId: string }> }) {
   const { opportunityId } = use(params);
@@ -22,6 +23,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
   const applyFormRef = useRef<ApplyFormHandle>(null);
 
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const [emailVerified, setEmailVerified] = useState(true);
   const [opportunity, setOpportunity] = useState<OpportunityDetailRow | null>(null);
   const [volunteerProfile, setVolunteerProfile] = useState<VolunteerInitialProfile | null>(null);
   const [initialDraftAnswers, setInitialDraftAnswers] = useState<Record<string, any> | null>(null);
@@ -45,6 +47,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
 
       setAccessToken(sessionData.session.access_token);
       const authUser = sessionData.session.user;
+      setEmailVerified(isEmailVerified(authUser));
 
       // 1. Fetch authenticated volunteer row to check completeness
       let loadedProfile: VolunteerInitialProfile = {
@@ -336,6 +339,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
               opportunityId={opportunity.id}
               organizationId={opportunity.organization_id}
               accessToken={accessToken}
+              emailVerified={emailVerified}
               initialVolunteerProfile={volunteerProfile}
               opportunity={opportunity}
               initialAnswers={initialDraftAnswers}

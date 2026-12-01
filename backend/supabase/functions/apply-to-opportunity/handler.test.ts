@@ -205,6 +205,21 @@ Deno.test("updates existing draft application to pending_review", async () => {
   assertEquals(capture.updatedApp?.applicant_name, "Ayesha");
 });
 
+Deno.test("rejects an application when the email is not verified", async () => {
+  await assertRejects(
+    () =>
+      applyToOpportunity(sb(), {
+        volunteerId: "v1",
+        authUserId: "u1",
+        opportunityId: "opp1",
+        emailVerified: false,
+        answers: { why: "I care", consent: true },
+      }),
+    Error,
+    "email_unverified",
+  );
+});
+
 Deno.test("happy path snapshots the form and promotes the applicant columns", async () => {
   const capture: { application?: Record<string, unknown> } = {};
   const r = await applyToOpportunity(sb({ capture }), {

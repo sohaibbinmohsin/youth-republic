@@ -8,6 +8,7 @@ import { RegisterForm } from "@/components/RegisterForm";
 import { getEffectiveReturnUrl, clearReturnUrl } from "@/lib/returnUrl";
 import { validatePassword } from "@/lib/passwordUtils";
 import { isDisallowedAuthRedirect, signupEmailRedirectUrl } from "@/lib/authRedirect";
+import { isEmailVerified } from "@/lib/emailVerification";
 
 const FROM_EMAIL = "youth-republic@themohsinproject.org";
 
@@ -24,9 +25,8 @@ function RegisterContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [awaitingEmailConfirmation, setAwaitingEmailConfirmation] = useState(false);
-  const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
-  const [resendError, setResendError] = useState<string | null>(null);
+  const [accountCreated, setAccountCreated] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
 
   const redirectToParam = searchParams.get("redirectTo");
   const confirmLinkFailed = searchParams.get("error") === "confirm";
@@ -42,6 +42,7 @@ function RegisterContent() {
         setAccessToken(data.session.access_token);
         setEmail(data.session.user.email ?? "");
         setFullName((data.session.user.user_metadata?.full_name as string) ?? "");
+        setEmailVerified(isEmailVerified(data.session.user));
       }
     });
   }, []);
@@ -116,39 +117,31 @@ function RegisterContent() {
         setSignupError(error.message || "Failed to create account");
         return;
       }
-      if (data.session) {
-        setAccessToken(data.session.access_token);
+      const signedUpUser = data.user ?? data.session?.user ?? null;
+      let session = data.session;
+      if (!session && signedUpUser) {
+        const signedIn = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signedIn.data.session) session = signedIn.data.session;
+      }
+      if (session) {
+        setAccessToken(session.access_token);
+        const sessionUser = session.user ?? signedUpUser;
+        if (sessionUser?.email) setEmail(sessionUser.email);
+        setEmailVerified(isEmailVerified(sessionUser));
+      } else if (signedUpUser) {
+        setEmailVerified(false);
+      } else {
+        setSignupError("Failed to create account");
         return;
       }
-      setAwaitingEmailConfirmation(true);
+      setAccountCreated(true);
     } catch (err) {
       setSignupError(err instanceof Error ? err.message : "Signup error");
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleResend() {
-    setResendError(null);
-    setResendState("sending");
-    try {
-      const supabase = getBrowserSupabaseClient();
-      const { error } = await supabase.auth.resend({
-        type: "signup",
-        email: email.trim(),
-        options: {
-          emailRedirectTo: signupEmailRedirectUrl(window.location.origin, targetDestination),
-        },
-      });
-      if (error) {
-        setResendError(error.message);
-        setResendState("idle");
-        return;
-      }
-      setResendState("sent");
-    } catch (err) {
-      setResendError(err instanceof Error ? err.message : "Could not resend email");
-      setResendState("idle");
     }
   }
 
@@ -165,23 +158,21 @@ function RegisterContent() {
     }
   }, [redirectToParam]);
 
+  const onPortfolioStep = Boolean(accessToken) || accountCreated;
+
   return (
     <section className="route-centered">
       <div className="pane">
         <div className="auth-head">
           <h1 className="display">
-            {awaitingEmailConfirmation
-              ? "Check your email"
-              : accessToken
+            {onPortfolioStep
               ? isApplyFlow
                 ? "Complete your profile"
                 : "Build your portfolio"
               : "Create account"}
           </h1>
           <p>
-            {awaitingEmailConfirmation
-              ? "Open the confirmation link to finish creating your account."
-              : accessToken
+            {onPortfolioStep
               ? isApplyFlow
                 ? "Complete your profile details to proceed with your application."
                 : "Tell us a bit about yourself to power your verified volunteer portfolio. You can also skip and fill this later."
@@ -191,11 +182,11 @@ function RegisterContent() {
           </p>
 
           <div className="steps" id="regSteps">
-            <span className={`s ${!accessToken ? "on" : ""}`} data-step="1">
+            <span className={`s ${!onPortfolioStep ? "on" : ""}`} data-step="1">
               <span className="n">1</span> Account
             </span>
             <span className="bar"></span>
-            <span className={`s ${accessToken ? "on" : ""}`} data-step="2">
+            <span className={`s ${onPortfolioStep ? "on" : ""}`} data-step="2">
               <span className="n">2</span> {isApplyFlow ? "Profile details" : "Portfolio details"}
             </span>
             {isApplyFlow && (
@@ -208,35 +199,7 @@ function RegisterContent() {
             )}
           </div>
 
-          {awaitingEmailConfirmation ? (
-            <div className="form-narrow">
-              <p>
-                We sent a confirmation link to <strong>{email.trim()}</strong>.
-              </p>
-              <p className="hint">The message is from Youth Republic ({FROM_EMAIL}).</p>
-              {resendError && (
-                <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
-                  {resendError}
-                </div>
-              )}
-              {resendState === "sent" && (
-                <div className="notice" style={{ background: "var(--st-pos-bg)", color: "var(--st-pos-fg)" }} role="status">
-                  Confirmation email sent again.
-                </div>
-              )}
-              <button
-                type="button"
-                className="btn btn--primary btn--block"
-                onClick={handleResend}
-                disabled={resendState === "sending"}
-              >
-                {resendState === "sending" ? "Sending..." : "Resend email"}
-              </button>
-              <p className="altline" style={{ marginTop: "1.25rem", textAlign: "center" }}>
-                Already confirmed? <Link href={loginHref}>Sign in</Link>
-              </p>
-            </div>
-          ) : !accessToken ? (
+          {!onPortfolioStep ? (
             /* STEP 1: Account */
             <form className="form-narrow" onSubmit={handleSignUp} noValidate>
               {(signupError || confirmLinkFailed) && (
@@ -398,9 +361,20 @@ function RegisterContent() {
             </form>
           ) : (
             /* STEP 2: Portfolio & Details */
+            <>
+            {!emailVerified && (
+              <div className="confirm-note" role="status">
+                <p>
+                  We sent a confirmation link to <strong>{email.trim()}</strong>.
+                </p>
+                <p className="hint">The message is from Youth Republic ({FROM_EMAIL}).</p>
+              </div>
+            )}
             <RegisterForm
-              accessToken={accessToken}
+              accessToken={accessToken ?? ""}
               email={email}
+              emailVerified={emailVerified}
+              confirmNext={targetDestination}
               initialFullName={fullName}
               showCnicUpload={true}
               submitLabel={isApplyFlow ? "Save & continue to apply" : undefined}
@@ -419,12 +393,13 @@ function RegisterContent() {
                     }
               }
             />
+            </>
           )}
         </div>
 
         {/* Right Aside: Informational Card */}
         <aside className="pane__aside">
-          {!accessToken ? (
+          {!onPortfolioStep ? (
             isApplyFlow ? (
               <>
                 <h3>Application process</h3>

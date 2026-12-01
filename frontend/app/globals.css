@@ -917,6 +917,22 @@ select {
 .auth-head h1 { font-size: 2.2rem; margin-bottom: .35rem; }
 .auth-head > p { color: var(--ink-2); margin: 0 0 1.5rem; max-width: 100%; width: 100%; }
 .notice { background: var(--st-prog-bg); color: var(--st-prog-fg); border-radius: var(--radius-card); padding: .8rem 1rem; font-size: .9rem; margin-bottom: 1.25rem; }
+.confirm-note {
+  background: var(--st-pend-bg);
+  color: var(--st-pend-fg);
+  border-radius: var(--radius-card);
+  padding: .9rem 1rem;
+  margin-bottom: 1.25rem;
+  font-size: .95rem;
+}
+.confirm-note p { margin: 0 0 .35rem; }
+.confirm-note p:last-child { margin-bottom: 0; }
+button.pill {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.pill:disabled { cursor: not-allowed; opacity: .6; }
 .steps { display: flex; gap: .6rem; align-items: center; font-size: .78rem; color: var(--ink-2); margin-bottom: 1.25rem; font-family: "Oswald", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 .steps .s { display: inline-flex; align-items: center; gap: .4rem; }
 .steps .s .n { width: 20px; height: 20px; border-radius: 999px; border: 1px solid var(--line); display: grid; place-items: center; font-size: .72rem; }

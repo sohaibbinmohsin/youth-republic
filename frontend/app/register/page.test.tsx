@@ -19,6 +19,7 @@ describe("RegisterPage", () => {
   const signUp = vi.fn();
   const getSession = vi.fn();
   const resend = vi.fn();
+  const signInWithPassword = vi.fn();
 
   beforeEach(() => {
     pushMock.mockReset();
@@ -27,11 +28,13 @@ describe("RegisterPage", () => {
     signUp.mockReset();
     getSession.mockReset();
     resend.mockReset();
+    signInWithPassword.mockReset();
     getSession.mockResolvedValue({ data: { session: null } });
     resend.mockResolvedValue({ data: {}, error: null });
+    signInWithPassword.mockResolvedValue({ data: { session: null }, error: { message: "Email not confirmed" } });
     clearReturnUrl();
     vi.mocked(getBrowserSupabaseClient).mockReturnValue({
-      auth: { signUp, getSession, resend },
+      auth: { signUp, getSession, resend, signInWithPassword },
     } as never);
   });
 
@@ -97,7 +100,7 @@ describe("RegisterPage", () => {
     expect(screen.queryByText(/failed to create account/i)).not.toBeInTheDocument();
   });
 
-  it("shows check your email when confirmation is required and no session is returned", async () => {
+  it("continues to portfolio details and shows the confirmation note when no session is returned", async () => {
     signUp.mockResolvedValue({
       data: { user: { id: "user-1", email: "ayesha@example.com" }, session: null },
       error: null,
@@ -111,11 +114,14 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Confirm password"), "Password123!");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
-    expect(screen.getByText("ayesha@example.com")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Build your portfolio" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(/we sent a confirmation link to/i);
+    expect(screen.getByRole("status")).toHaveTextContent("ayesha@example.com");
     expect(screen.getByText(/youth-republic@themohsinproject.org/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resend email" })).toBeInTheDocument();
-    expect(screen.queryByText(/failed to create account/i)).not.toBeInTheDocument();
+    expect(screen.getByText("Unverified")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Check your email" })).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Email")).not.toHaveAttribute("readonly");
   });
 
   it("resends the signup confirmation to the address they entered", async () => {
@@ -131,7 +137,10 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Password"), "Password123!");
     await user.type(screen.getByLabelText("Confirm password"), "Password123!");
     await user.click(screen.getByRole("button", { name: "Create account" }));
-    await user.click(await screen.findByRole("button", { name: "Resend email" }));
+    const emailField = await screen.findByLabelText("Email");
+    await user.clear(emailField);
+    await user.type(emailField, "ayesha@example.com");
+    await user.click(screen.getByRole("button", { name: "Resend verification email" }));
 
     await waitFor(() => {
       expect(resend).toHaveBeenCalledWith({
