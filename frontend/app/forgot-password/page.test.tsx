@@ -57,6 +57,8 @@ describe("ForgotPasswordPage", () => {
     expect(screen.getByRole("heading", { name: "Check your email" })).toBeInTheDocument();
     expect(screen.getByText("person@example.com")).toBeInTheDocument();
     expect(screen.getAllByText(/youth-republic@themohsinproject.org/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveClass("btn--primary");
+    expect(screen.getByRole("button", { name: "Use a different email" })).toHaveClass("btn--ghost");
   });
 
   it("retries without a redirect when the allow list rejects it", async () => {
