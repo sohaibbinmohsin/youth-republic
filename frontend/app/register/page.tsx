@@ -27,6 +27,8 @@ function RegisterContent() {
   const [loading, setLoading] = useState(false);
   const [accountCreated, setAccountCreated] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const redirectToParam = searchParams.get("redirectTo");
   const confirmLinkFailed = searchParams.get("error") === "confirm";
@@ -34,6 +36,7 @@ function RegisterContent() {
   const isApplyFlow =
     targetDestination.startsWith("/apply") ||
     Boolean(redirectToParam && redirectToParam.startsWith("/apply"));
+  const confirmNext = isApplyFlow ? targetDestination : "/portfolio";
 
   useEffect(() => {
     const supabase = getBrowserSupabaseClient();
@@ -88,7 +91,7 @@ function RegisterContent() {
     setLoading(true);
     try {
       const supabase = getBrowserSupabaseClient();
-      const emailRedirectTo = signupEmailRedirectUrl(window.location.origin, targetDestination);
+      const emailRedirectTo = signupEmailRedirectUrl(window.location.origin, confirmNext);
       let { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
@@ -145,6 +148,30 @@ function RegisterContent() {
     }
   }
 
+  async function handleResend() {
+    setResendError(null);
+    setResendState("sending");
+    try {
+      const supabase = getBrowserSupabaseClient();
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: {
+          emailRedirectTo: signupEmailRedirectUrl(window.location.origin, confirmNext),
+        },
+      });
+      if (error) {
+        setResendError(error.message);
+        setResendState("idle");
+        return;
+      }
+      setResendState("sent");
+    } catch (err) {
+      setResendError(err instanceof Error ? err.message : "Could not resend email");
+      setResendState("idle");
+    }
+  }
+
   const [loginHref, setLoginHref] = useState(() => {
     return redirectToParam
       ? `/login?redirectTo=${encodeURIComponent(redirectToParam)}`
@@ -158,21 +185,26 @@ function RegisterContent() {
     }
   }, [redirectToParam]);
 
-  const onPortfolioStep = Boolean(accessToken) || accountCreated;
+  const awaitingEmail = accountCreated && !emailVerified;
+  const showPortfolio = Boolean(accessToken) && emailVerified;
 
   return (
     <section className="route-centered">
       <div className="pane">
         <div className="auth-head">
           <h1 className="display">
-            {onPortfolioStep
+            {awaitingEmail
+              ? "Check your email"
+              : showPortfolio
               ? isApplyFlow
                 ? "Complete your profile"
                 : "Build your portfolio"
               : "Create account"}
           </h1>
           <p>
-            {onPortfolioStep
+            {awaitingEmail
+              ? "Open the confirmation link to continue. Portfolio details come after your email is verified."
+              : showPortfolio
               ? isApplyFlow
                 ? "Complete your profile details to proceed with your application."
                 : "Tell us a bit about yourself to power your verified volunteer portfolio. You can also skip and fill this later."
@@ -181,26 +213,8 @@ function RegisterContent() {
               : "Set up your account to start building your verified volunteer portfolio."}
           </p>
 
-          <div className="steps" id="regSteps">
-            <span className={`s ${!onPortfolioStep ? "on" : ""}`} data-step="1">
-              <span className="n">1</span> Account
-            </span>
-            <span className="bar"></span>
-            <span className={`s ${onPortfolioStep ? "on" : ""}`} data-step="2">
-              <span className="n">2</span> {isApplyFlow ? "Profile details" : "Portfolio details"}
-            </span>
-            {isApplyFlow && (
-              <>
-                <span className="bar"></span>
-                <span className="s" data-step="3">
-                  <span className="n">3</span> Apply
-                </span>
-              </>
-            )}
-          </div>
-
-          {!onPortfolioStep ? (
-            /* STEP 1: Account */
+          {!awaitingEmail && !showPortfolio ? (
+            /* Account */
             <form className="form-narrow" onSubmit={handleSignUp} noValidate>
               {(signupError || confirmLinkFailed) && (
                 <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
@@ -359,22 +373,37 @@ function RegisterContent() {
                 Already have an account? <Link href={loginHref}>Sign in</Link>
               </p>
             </form>
-          ) : (
-            /* STEP 2: Portfolio & Details */
-            <>
-            {!emailVerified && (
+          ) : awaitingEmail ? (
+            <div className="form-narrow">
               <div className="confirm-note" role="status">
                 <p>
                   We sent a confirmation link to <strong>{email.trim()}</strong>.
                 </p>
-                <p className="hint">The message is from Youth Republic ({FROM_EMAIL}).</p>
+                <p>The message is from Youth Republic ({FROM_EMAIL}).</p>
               </div>
-            )}
+              {resendError && (
+                <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
+                  {resendError}
+                </div>
+              )}
+              {resendState === "sent" && (
+                <div className="notice" style={{ background: "var(--st-pos-bg)", color: "var(--st-pos-fg)" }} role="status">
+                  Confirmation email sent again.
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn--primary btn--block"
+                onClick={handleResend}
+                disabled={resendState === "sending"}
+              >
+                {resendState === "sending" ? "Sending..." : "Resend email"}
+              </button>
+            </div>
+          ) : (
             <RegisterForm
               accessToken={accessToken ?? ""}
               email={email}
-              emailVerified={emailVerified}
-              confirmNext={targetDestination}
               initialFullName={fullName}
               showCnicUpload={true}
               submitLabel={isApplyFlow ? "Save & continue to apply" : undefined}
@@ -393,25 +422,31 @@ function RegisterContent() {
                     }
               }
             />
-            </>
           )}
         </div>
 
         {/* Right Aside: Informational Card */}
         <aside className="pane__aside">
-          {!onPortfolioStep ? (
+          {awaitingEmail ? (
+            <>
+              <h3>Confirm your email</h3>
+              <p>
+                The link in that message signs you in and continues to portfolio details. Until then, this account is not signed in.
+              </p>
+            </>
+          ) : !showPortfolio ? (
             isApplyFlow ? (
               <>
                 <h3>Application process</h3>
                 <ol>
                   <li>
-                    <strong>Step 1: Account</strong>: Create your login credentials.
+                    <strong>Confirm your email</strong>: We send a link before this account is signed in.
                   </li>
                   <li>
-                    <strong>Step 2: Profile Details</strong>: Add your basic contact, education, and identity info.
+                    <strong>Profile details</strong>: Opening the link continues to your contact, education, and identity info.
                   </li>
                   <li>
-                    <strong>Step 3: Apply</strong>: Submit your application answers for this drive.
+                    <strong>Apply</strong>: Submit your application answers for this drive.
                   </li>
                 </ol>
 
@@ -431,7 +466,10 @@ function RegisterContent() {
                 <h3>What happens next</h3>
                 <ol>
                   <li>
-                    <strong>Step 2: Portfolio Details & ID</strong>: Add your basic info (education, location & ID document) to get your Volunteer ID issued immediately.
+                    <strong>Confirm your email</strong>: We send a link before this account is signed in.
+                  </li>
+                  <li>
+                    <strong>Portfolio details</strong>: Opening the link continues to your education, location, and ID.
                   </li>
                   <li>
                     <strong>Browse & Apply</strong>: Explore verified volunteer drives across Pakistan and apply directly from your profile.

@@ -3,8 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
-import { isEmailVerified } from "@/lib/emailVerification";
-import { EmailVerificationField } from "@/components/EmailVerificationField";
 import { SubmitHoursForm } from "@/components/SubmitHoursForm";
 import { Select } from "@/components/Select";
 import { RegisterForm } from "@/components/RegisterForm";
@@ -269,8 +267,6 @@ export default function PortfolioPage() {
   const [currentChapterName, setCurrentChapterName] = useState<string | null>(null);
   const [currentChapterRole, setCurrentChapterRole] = useState<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [emailVerified, setEmailVerified] = useState(false);
-  const [detailsEmail, setDetailsEmail] = useState<string | null>(null);
   const [applications, setApplications] = useState<ApplicationItem[]>([]);
   const [programmes, setProgrammes] = useState<ProgrammeItem[]>([]);
   const [completedList, setCompletedList] = useState<Array<{ id: string; name: string }>>([]);
@@ -292,7 +288,6 @@ export default function PortfolioPage() {
 
     const authUserId = sessionData.session.user.id;
     const sessionEmail = sessionData.session.user.email ?? "";
-    setEmailVerified(isEmailVerified(sessionData.session.user));
     const sessionMetaName = (sessionData.session.user.user_metadata?.full_name as string) ?? "";
 
     let volunteerRow: any = null;
@@ -1127,7 +1122,6 @@ export default function PortfolioPage() {
               <RegisterForm
                 accessToken={accessToken}
                 email={volunteer.email}
-                emailVerified={emailVerified}
                 initialFullName={volunteer.full_name !== "Volunteer" ? volunteer.full_name : ""}
                 initialPhone={volunteer.phone}
                 initialCity={volunteer.city !== "Pakistan" ? volunteer.city : ""}
@@ -1151,14 +1145,13 @@ export default function PortfolioPage() {
                 <p className="hint">Name is bound to your Volunteer ID and verified documents.</p>
               </div>
 
-              <EmailVerificationField
-                id="portfolio-email"
-                label="Email address"
-                email={detailsEmail ?? volunteer.email ?? ""}
-                verified={emailVerified}
-                onChange={setDetailsEmail}
-                hint={emailVerified ? undefined : "You can change this address until you confirm it."}
-              />
+              <div className="field">
+                <div className="flex items-center justify-between mb-1">
+                  <label htmlFor="portfolio-email" className="mb-0">Email address</label>
+                  <span className="pill pill--pos text-[0.7rem] py-0.5 px-2">Verified</span>
+                </div>
+                <input id="portfolio-email" type="email" readOnly value={volunteer.email ?? ""} className="bg-gray-50 cursor-not-allowed" />
+              </div>
 
               <SensitiveFieldEditor
                 fieldName="phone"

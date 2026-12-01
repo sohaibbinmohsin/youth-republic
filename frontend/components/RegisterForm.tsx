@@ -12,7 +12,6 @@ import { GuardianConsentFields, type GuardianConsentValue } from "./GuardianCons
 import { DateOfBirthInput } from "./DateOfBirthInput";
 import { AutocompleteInput } from "./AutocompleteInput";
 import { CnicUploadField } from "./CnicUploadField";
-import { EmailVerificationField } from "./EmailVerificationField";
 
 type InitialFormKeys =
   | "fullName"
@@ -71,8 +70,6 @@ export function RegisterForm({
   initialInstitution = "",
   initialCountry = "",
   showCnicUpload = false,
-  emailVerified = true,
-  confirmNext,
   submitLabel,
   onSuccess,
   onSkip,
@@ -85,8 +82,6 @@ export function RegisterForm({
   initialInstitution?: string;
   initialCountry?: string;
   showCnicUpload?: boolean;
-  emailVerified?: boolean;
-  confirmNext?: string;
   submitLabel?: string;
   onSuccess?: () => void;
   onSkip?: () => void;
@@ -429,20 +424,12 @@ export function RegisterForm({
         </div>
       </div>
 
-      <EmailVerificationField
-        id="email"
-        label="Email"
-        email={form.email}
-        verified={emailVerified}
-        onChange={(value) => updateField("email", value)}
-        error={fieldErrors.email}
-        confirmNext={confirmNext}
-        hint={
-          emailVerified
-            ? "From step 1. Your account is created against this address."
-            : "You can change this address until you confirm it."
-        }
-      />
+      <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>
+        <label htmlFor="email">Email</label>
+        <input id="email" type="email" required readOnly value={form.email} />
+        <p className="hint">This address is confirmed from your account and cannot be changed here.</p>
+        {fieldErrors.email && <p className="field__error" role="alert">{fieldErrors.email}</p>}
+      </div>
 
       <div className="grid-3">
         <div className={`field ${fieldErrors.dob ? "has-error" : ""}`}>

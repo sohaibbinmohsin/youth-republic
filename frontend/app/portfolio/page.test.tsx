@@ -407,9 +407,8 @@ describe("PortfolioPage", () => {
     expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
-    expect(screen.getByText("Unverified")).toBeInTheDocument();
-    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("readonly");
-    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
   });
 
   it("shows a verified email as read-only with no resend", async () => {
@@ -436,7 +435,6 @@ describe("PortfolioPage", () => {
     expect(email).toHaveAttribute("readonly");
     expect(screen.getAllByText("Verified").length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Unverified")).not.toBeInTheDocument();
   });
 
   it("shows empty emergency contact fields on the details tab before the profile is saved", async () => {

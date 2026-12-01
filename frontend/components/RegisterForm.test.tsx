@@ -66,30 +66,6 @@ describe("RegisterForm", () => {
     expect(onSkip).toHaveBeenCalledTimes(1);
   });
 
-  it("lets an unverified email be edited and still saves the portfolio", async () => {
-    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v1", volunteerCode: "VOL-2026-000001" });
-    const user = userEvent.setup();
-    render(<RegisterForm accessToken={accessToken} email="signedup@example.com" emailVerified={false} />);
-
-    const emailField = screen.getByLabelText("Email");
-    expect(screen.getByText("Unverified")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeInTheDocument();
-    expect(emailField).not.toHaveAttribute("readonly");
-    await user.clear(emailField);
-    await user.type(emailField, "new@example.com");
-
-    await fillBaseFields(user);
-    await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
-    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
-
-    await waitFor(() => {
-      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
-        expect.objectContaining({ email: "new@example.com" }),
-        accessToken,
-      );
-    });
-  });
-
   it("pre-fills Email from the authenticated account and does not let it be edited", async () => {
     const user = userEvent.setup();
     render(<RegisterForm accessToken={accessToken} email="signedup@example.com" />);
