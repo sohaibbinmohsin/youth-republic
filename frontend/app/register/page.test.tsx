@@ -179,7 +179,7 @@ describe("RegisterPage", () => {
   it("shows the auth error when signUp fails", async () => {
     signUp.mockResolvedValue({
       data: { user: null, session: null },
-      error: { message: "User already registered" },
+      error: { message: "Password is too weak" },
     });
     const user = userEvent.setup();
     render(<RegisterPage />);
@@ -190,8 +190,64 @@ describe("RegisterPage", () => {
     await user.type(screen.getByLabelText("Confirm password"), "Password123!");
     await user.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect(await screen.findByText("User already registered")).toBeInTheDocument();
+    expect(await screen.findByText("Password is too weak")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Check your email" })).not.toBeInTheDocument();
+    expect(resend).not.toHaveBeenCalled();
+  });
+
+  it("sends a fresh confirmation when the account already exists and is still unverified", async () => {
+    signUp.mockResolvedValue({
+      data: { user: { id: "user-1", email: "ayesha@example.com", identities: [] }, session: null },
+      error: null,
+    });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(screen.getByLabelText("Full name"), "Ayesha Khan");
+    await user.type(screen.getByLabelText("Email"), "ayesha@example.com");
+    await user.type(screen.getByLabelText("Password"), "Password123!");
+    await user.type(screen.getByLabelText("Confirm password"), "Password123!");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    await waitFor(() => {
+      expect(resend).toHaveBeenCalledWith({
+        type: "signup",
+        email: "ayesha@example.com",
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/confirm?next=${encodeURIComponent("/portfolio")}`,
+        },
+      });
+    });
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "support@themohsinproject.org" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Confirm your email" })).not.toBeInTheDocument();
+  });
+
+  it("continues into portfolio details when an existing account signs in with a confirmed email", async () => {
+    signUp.mockResolvedValue({
+      data: { user: { email: "ayesha@example.com", identities: [] }, session: null },
+      error: null,
+    });
+    signInWithPassword.mockResolvedValue({
+      data: {
+        session: {
+          access_token: "tok123",
+          user: { email: "ayesha@example.com", email_confirmed_at: "2026-01-01T00:00:00Z" },
+        },
+      },
+      error: null,
+    });
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.type(screen.getByLabelText("Full name"), "Ayesha Khan");
+    await user.type(screen.getByLabelText("Email"), "ayesha@example.com");
+    await user.type(screen.getByLabelText("Password"), "Password123!");
+    await user.type(screen.getByLabelText("Confirm password"), "Password123!");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    expect(await screen.findByRole("heading", { name: "Build your portfolio" })).toBeInTheDocument();
+    expect(resend).not.toHaveBeenCalled();
   });
 
   it("explains an invalid confirmation link", () => {

@@ -552,7 +552,6 @@ export function RegisterForm({
           />
         </div>
       </div>
-      <p className="hint">Next of kin.</p>
 
       {showGuardianFields && (
         <GuardianConsentFields
