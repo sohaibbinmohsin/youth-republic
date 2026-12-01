@@ -245,6 +245,14 @@ export interface IdentityDocumentOnFile {
   onFile: boolean;
   filename: string | null;
 }
+export function endVolunteerImpersonation(accessToken: string) {
+  return callFunction<{ ended: boolean; impersonationId: string; endedAt: string }>(
+    "end-volunteer-impersonation",
+    {},
+    accessToken,
+  );
+}
+
 export function getIdentityDocumentOnFile(accessToken: string) {
   // Same edge function as the portfolio. `view` asks only for the ready
   // identity document so the upload card can tell a retry from a first upload.

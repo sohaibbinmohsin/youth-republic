@@ -38,7 +38,7 @@ export async function handler(req: Request): Promise<Response> {
     const r2Client = buildR2Client();
 
     if (action === "upload") {
-      const { volunteerId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"));
+      const { volunteerId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"), { read: false });
       const result = await createCnicUploadUrl(r2Client, volunteerId);
       return new Response(JSON.stringify(result), {
         status: 200,
@@ -46,7 +46,7 @@ export async function handler(req: Request): Promise<Response> {
       });
     }
     if (action === "read") {
-      const claims = await verifyStaffToken(req.headers.get("Authorization"));
+      const claims = await verifyStaffToken(req.headers.get("Authorization"), { read: true });
       const volunteerId = objectKey.split("/")[1];
       const { data: links } = await supabase
         .from("org_volunteer_index")
@@ -65,7 +65,7 @@ export async function handler(req: Request): Promise<Response> {
     return new Response(JSON.stringify({ error: "unknown_action" }), { status: 400, headers: corsHeaders });
   } catch (err) {
     const message = err instanceof Error ? err.message : "unknown_error";
-    const status = message === "unauthorized" ? 401 : message === "forbidden" ? 403 : 400;
+    const status = message === "unauthorized" ? 401 : message === "forbidden" || message === "writes_blocked" ? 403 : 400;
     return new Response(JSON.stringify({ error: message }), { status, headers: corsHeaders });
   }
 }

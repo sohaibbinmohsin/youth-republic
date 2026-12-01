@@ -10,6 +10,7 @@ import {
   getAttachment,
   getIdentityDocumentOnFile,
   getVolunteerPortfolio,
+  endVolunteerImpersonation,
   getOpportunityDetail,
   listOpportunities,
   uploadPublicAsset,
@@ -307,6 +308,20 @@ describe("getIdentityDocumentOnFile", () => {
     expect(url).toBe(`${FUNCTIONS_URL}/get-volunteer-portfolio`);
     expect(JSON.parse(init.body)).toEqual({ view: "identity-document" });
     expect(init.headers.Authorization).toBe("Bearer session-token");
+  });
+});
+
+describe("endVolunteerImpersonation", () => {
+  it("posts to end-volunteer-impersonation with the view-as token", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+      new Response(JSON.stringify({ ended: true, impersonationId: "log-1", endedAt: "2026-11-30T08:10:00.000Z" }), { status: 200 }),
+    );
+    const result = await endVolunteerImpersonation("view-as-token");
+    expect(result.ended).toBe(true);
+    const [url, init] = lastCall();
+    expect(url).toBe(`${FUNCTIONS_URL}/end-volunteer-impersonation`);
+    expect(init.headers.Authorization).toBe("Bearer view-as-token");
+    expect(JSON.parse(init.body)).toEqual({});
   });
 });
 

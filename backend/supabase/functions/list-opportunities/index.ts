@@ -16,7 +16,7 @@ export async function handler(req: Request): Promise<Response> {
     // deactivated); anything else is treated as an anonymous public caller.
     let result;
     if (authHeader && authHeader.startsWith("Bearer ")) {
-      const claims = await verifyStaffToken(authHeader);
+      const claims = await verifyStaffToken(authHeader, { read: true });
       result = await listOpportunities(supabase, claims, input);
     } else {
       result = await listOpportunitiesPublic(supabase, input);

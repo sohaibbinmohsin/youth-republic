@@ -18,7 +18,7 @@ export async function handler(req: Request): Promise<Response> {
 
   try {
     // volunteerId comes from the verified token, never the request body.
-    const { volunteerId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"));
+    const { volunteerId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"), { read: true });
     let view: string | undefined;
     try {
       const body = await req.json();

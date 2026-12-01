@@ -5,6 +5,6 @@
     "@db/postgres": "jsr:@db/postgres@^0.19.5"
   },
   "tasks": {
-    "test": "deno test --allow-net --allow-env functions/"
+    "test": "deno test --allow-net --allow-env --allow-read functions/"
   }
 }

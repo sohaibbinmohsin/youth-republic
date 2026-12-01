@@ -9,7 +9,7 @@ export async function handler(req: Request): Promise<Response> {
 
   try {
     const supabase = getAdminClient();
-    const { volunteerId, authUserId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"));
+    const { volunteerId, authUserId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"), { read: false });
     const input = await req.json();
     const result = await submitHours(supabase, { ...input, volunteerId, authUserId });
     return new Response(JSON.stringify(result), {
@@ -20,7 +20,7 @@ export async function handler(req: Request): Promise<Response> {
     const message = err instanceof Error ? err.message : "unknown_error";
     const status = message === "unauthorized"
       ? 401
-      : message === "forbidden"
+      : message === "forbidden" || message === "writes_blocked"
       ? 403
       : message === "not_found"
       ? 404
