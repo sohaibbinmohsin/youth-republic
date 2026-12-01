@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { getCoolName, getAvatarInitials } from "@/lib/coolNames";
 import { recordReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
+import { PasswordResetLockProvider } from "@/components/PasswordResetLock";
 import {
   authCallbackAction,
   clearRecoveryPendingCookie,
@@ -32,6 +33,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     profilePictureUrl?: string | null;
   } | null>(null);
   const [avatarImgError, setAvatarImgError] = useState(false);
+  const [lockAccountNav, setLockAccountNav] = useState(false);
   const pathname = usePathname() ?? "";
 
   useEffect(() => {
@@ -180,20 +182,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? `/register?redirectTo=${encodeURIComponent(currentJourney)}`
     : "/register";
 
+  const logo = (
+    <img
+      src="/assets/youth-republic-logo.png"
+      alt="Youth Republic"
+      style={{ height: "40px", width: "auto", display: "block" }}
+    />
+  );
+
   return (
+    <PasswordResetLockProvider setLocked={setLockAccountNav}>
     <div className="min-h-screen flex flex-col bg-white text-[#24262D]">
       {/* Sticky Topbar */}
       <header className="topbar">
         <div className="topbar__row">
-          <Link href="/" className="brand" aria-label="Youth Republic home">
-            <img
-              src="/assets/youth-republic-logo.png"
-              alt="Youth Republic"
-              style={{ height: "40px", width: "auto", display: "block" }}
-            />
-          </Link>
+          {lockAccountNav ? (
+            <div className="brand">{logo}</div>
+          ) : (
+            <Link href="/" className="brand" aria-label="Youth Republic home">
+              {logo}
+            </Link>
+          )}
 
-          {/* Right side actions */}
+          {/* Right side actions. Hidden during password reset so the account menu cannot leave the form. */}
+          {!lockAccountNav && (
           <nav className="nav-actions" id="navActions">
             {userSession ? (
               <div className="usermenu" ref={menuRef}>
@@ -306,9 +318,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Toggle menu
             </button>
           </nav>
+          )}
         </div>
 
         {/* Accessible destinations for test contracts */}
+        {!lockAccountNav && (
         <nav className="sr-only" aria-label="Main navigation">
           {NAV_LINKS.map((link) => (
             <Link key={link.href} href={link.href}>
@@ -317,9 +331,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
           <Link href="/register">Register</Link>
         </nav>
+        )}
 
         {/* Mobile menu sheet */}
-        {mobileNavOpen && (
+        {!lockAccountNav && mobileNavOpen && (
           <nav data-testid="mobile-nav" className="border-t border-[#E7E4DC] bg-white px-4 py-3 space-y-1 shadow-md md:hidden font-['Jost']">
             {NAV_LINKS.map((link) => (
               <Link
@@ -374,6 +389,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* ========================================================================= */}
       {/* BRAND PRIMARY FOOTER */}
       {/* ========================================================================= */}
+      {!lockAccountNav && (
       <footer className="site-footer pt-12 pb-8 px-6 font-['Jost'] text-sm">
         <div className="max-w-[1160px] mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-white/20">
@@ -489,6 +505,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </footer>
+      )}
 
       {/* Sign Out Confirmation Card Modal */}
       {showSignOutModal && (
@@ -562,5 +579,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
     </div>
+    </PasswordResetLockProvider>
   );
 }

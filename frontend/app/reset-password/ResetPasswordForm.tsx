@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { validatePassword } from "@/lib/passwordUtils";
 import { clearReturnUrl, getEffectiveReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
+import { usePasswordResetLock } from "@/components/PasswordResetLock";
 import { clearRecoveryPendingCookie, markRecoveryPendingCookie } from "@/lib/recoveryGate";
 
 type Mode = "checking" | "form" | "expired" | "needs-link" | "success";
@@ -22,6 +23,9 @@ export default function ResetPasswordForm() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [accountEmail, setAccountEmail] = useState("");
+
+  usePasswordResetLock(mode === "form" || (mode === "checking" && recoveryRequested));
 
   const continueHref = getEffectiveReturnUrl(redirectTo);
   const forgotHref =
@@ -33,8 +37,10 @@ export default function ResetPasswordForm() {
     const supabase = getBrowserSupabaseClient();
     let active = true;
 
-    function applySession(session: { user?: unknown } | null, fromRecoveryEvent: boolean) {
+    function applySession(session: { user?: { email?: string | null } } | null, fromRecoveryEvent: boolean) {
       if (!active) return;
+      const nextEmail = session?.user?.email?.trim() ?? "";
+      if (nextEmail) setAccountEmail(nextEmail);
       if (linkFailed) {
         setMode("expired");
         return;
@@ -152,6 +158,19 @@ export default function ResetPasswordForm() {
                   {error}
                 </div>
               )}
+
+              <div className="field">
+                <label htmlFor="reset-email">Email</label>
+                <input
+                  id="reset-email"
+                  type="email"
+                  name="email"
+                  value={accountEmail}
+                  readOnly
+                  autoComplete="username"
+                  aria-readonly="true"
+                />
+              </div>
 
               <div className="field">
                 <label htmlFor="new-password">New password</label>
