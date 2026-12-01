@@ -1,6 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
 import { opportunityChapterId } from "../_shared/opportunityChapter.ts";
+import { assertHoursApprovalGrant } from "../_shared/hoursApprovalGrant.ts";
 import type { EmailClient } from "../_shared/sendEmail.ts";
 import { escapeHtml } from "../_shared/escapeHtml.ts";
 
@@ -9,6 +10,7 @@ export interface VerifyHoursInput {
   decision: "verified" | "rejected";
   hoursVerified?: number;
   rejectionReason?: string;
+  approvalGrant?: string;
 }
 
 export interface VerifyHoursResult {
@@ -32,6 +34,9 @@ export async function verifyHours(
   if (!staffHasPermission(staffClaims, row.organization_id, "youth-republic", "hours:update", targetChapter)) {
     throw new Error("forbidden");
   }
+  // The platform issues this grant only when the caller is the next role up
+  // from the person who logged the hours, and never for their own hours.
+  await assertHoursApprovalGrant(input.approvalGrant, input.activityHoursId, staffClaims.staffId);
 
   const { error: updateError } = await supabase
     .from("activity_hours")
