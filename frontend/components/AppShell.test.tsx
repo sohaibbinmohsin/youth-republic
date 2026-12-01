@@ -2,7 +2,13 @@ import { render, screen, waitFor, act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AppShell } from "./AppShell";
+import { usePasswordResetLock } from "./PasswordResetLock";
 import * as browserClient from "@/lib/supabase/browserClient";
+
+function LockAccountNav() {
+  usePasswordResetLock(true);
+  return <p>reset form</p>;
+}
 
 let mockPathname = "/opportunities";
 vi.mock("next/navigation", () => ({
@@ -338,6 +344,36 @@ describe("AppShell", () => {
 
     const dotsBtn = await screen.findByRole("button", { name: "User menu" });
     expect(dotsBtn).toHaveClass("dots-menu-btn");
+    mockPathname = "/opportunities";
+  });
+
+  it("hides the profile menu and other ways out while a password reset is required", async () => {
+    mockPathname = "/reset-password";
+    mockGetSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: { id: "user-123", email: "sohaibbinmohsin@gmail.com" },
+        },
+      },
+    });
+
+    render(
+      <AppShell>
+        <LockAccountNav />
+      </AppShell>,
+    );
+
+    expect(screen.getByText("reset form")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Youth Republic" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "User menu" })).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole("link", { name: "Youth Republic home" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "My Portfolio" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Change password" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Opportunities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Explore Opportunities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     mockPathname = "/opportunities";
   });
 });
