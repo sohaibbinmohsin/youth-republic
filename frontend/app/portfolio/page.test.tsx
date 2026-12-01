@@ -23,6 +23,9 @@ interface Fixtures {
     identity_rejection_reason?: string | null;
     email?: string;
     phone?: string;
+    dob?: string | null;
+    id_doc_type?: string | null;
+    id_doc_number?: string | null;
     id_doc_type?: string | null;
     id_doc_number?: string | null;
     emergency_contact?: { name: string; phone: string } | null;
@@ -174,8 +177,47 @@ describe("PortfolioPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Upload a new document" }));
     expect(screen.getByLabelText(/identity document/i)).toBeInTheDocument();
+    expect(document.getElementById("portfolio-identity-document")).toBeInTheDocument();
     expect(screen.getAllByText(/your identity document was rejected/i).length).toBeGreaterThan(1);
     expect(screen.getAllByText(/the photo is blurry and the name is cut off/i).length).toBeGreaterThan(1);
+  });
+
+  it("scrolls to the rejected identity document when details is already open", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          phone: "03001234567",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "rejected",
+          identity_rejection_reason: "The photo is blurry and the name is cut off.",
+          dob: "1999-01-01",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+    const target = await screen.findByLabelText(/identity document/i);
+    const card = document.getElementById("portfolio-identity-document");
+    expect(card).toBeTruthy();
+    scroll.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Upload a new document" }));
+
+    expect(scroll).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+    expect(scroll.mock.contexts[0]).toBe(card);
+    expect(target).toHaveFocus();
+    expect(screen.getByRole("button", { name: /details/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("renders profile picture in AvatarUpload if profile_picture_url is present", async () => {
@@ -435,6 +477,7 @@ describe("PortfolioPage", () => {
           status: "active",
           id_doc_type: "cnic",
           id_doc_number: "35202-1234567-1",
+          dob: "1999-06-15",
         },
         totalVerifiedHours: 10,
       }) as never,
@@ -451,6 +494,15 @@ describe("PortfolioPage", () => {
     expect(screen.queryByText(/document on file/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/upload your cnic, b-form, or passport/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Identification type")).toHaveValue("CNIC (National Identity Card)");
+
+    const dob = screen.getByLabelText("Date of birth");
+    expect(dob).toHaveValue("15/06/1999");
+    expect(dob).toHaveAttribute("readonly");
+    const dobTag = dob.closest(".field")?.querySelector(".field-verified-label");
+    expect(dobTag).toHaveTextContent("Date of birth");
+    expect(dobTag?.querySelector(".pill")).toHaveTextContent("Verified");
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose date from calendar" })).not.toBeInTheDocument();
   });
 
   it("keeps the identity upload card while the document is not verified", async () => {
@@ -467,6 +519,7 @@ describe("PortfolioPage", () => {
           status: "pending_verification",
           id_doc_type: "cnic",
           id_doc_number: "35202-1234567-1",
+          dob: "2001-01-01",
         },
         totalVerifiedHours: 0,
       }) as never,
@@ -481,6 +534,16 @@ describe("PortfolioPage", () => {
     expect(screen.getByText(/upload your cnic, b-form, or passport/i)).toBeInTheDocument();
     const cnicField = screen.getByLabelText("CNIC number").closest(".field");
     expect(cnicField?.querySelector(".field-verified-label")).toBeNull();
+    expect(cnicField).toHaveTextContent("Must match your official document.");
+
+    const dob = screen.getByLabelText("Date of birth");
+    expect(dob).toHaveValue("01/01/2001");
+    expect(dob).not.toHaveAttribute("readonly");
+    const dobTag = dob.closest(".field")?.querySelector(".field-verified-label");
+    expect(dobTag?.querySelector(".pill")).toHaveTextContent("Unverified");
+    expect(dob.closest(".field")).toHaveTextContent("Must match your official document.");
+    expect(screen.getByRole("button", { name: "Choose date from calendar" })).toBeInTheDocument();
+    expect(screen.getByText("Name is bound to your Volunteer ID and verified documents.")).toBeInTheDocument();
   });
 
   it("shows a verified email as read-only with no resend", async () => {

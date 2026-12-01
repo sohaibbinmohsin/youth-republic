@@ -1698,10 +1698,12 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
 }
 .field-row > input,
 .field-row > .field-inputs,
-.field-row > .autocomplete-wrap {
+.field-row > .autocomplete-wrap,
+.field-row > .dob-input-wrap {
   flex: 1;
   min-width: 0;
 }
+.portfolio-scroll-target { scroll-margin-top: 6rem; scroll-margin-bottom: 2rem; }
 .field-row > .field-inputs {
   display: flex;
   gap: .5rem;

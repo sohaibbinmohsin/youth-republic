@@ -84,5 +84,35 @@ describe("SensitiveFieldEditor", () => {
     const labelRow = input.closest(".field")?.querySelector(".field-verified-label");
     expect(labelRow).toHaveTextContent("CNIC number");
     expect(labelRow).toHaveTextContent("Verified");
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
+  });
+
+  it("shows the official-document note only while the field is unverified", () => {
+    const { rerender } = render(
+      <SensitiveFieldEditor
+        fieldName="id_doc_number"
+        fieldLabel="CNIC number"
+        currentValue=""
+        accessToken="session-token"
+        onUpdated={vi.fn()}
+        hint="Must match your official document."
+      />,
+    );
+
+    expect(screen.getByText("Must match your official document.")).toBeInTheDocument();
+
+    rerender(
+      <SensitiveFieldEditor
+        fieldName="id_doc_number"
+        fieldLabel="CNIC number"
+        currentValue="35202-1234567-1"
+        accessToken="session-token"
+        onUpdated={vi.fn()}
+        verified
+        hint="Must match your official document."
+      />,
+    );
+
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
   });
 });

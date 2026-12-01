@@ -27,6 +27,7 @@ export function SensitiveFieldEditor({
   required = false,
   validate,
   verified = false,
+  hint,
 }: {
   fieldName: SensitiveFieldName;
   fieldLabel: string;
@@ -39,6 +40,8 @@ export function SensitiveFieldEditor({
   validate?: (value: string) => string | null;
   /** Green Verified pill beside the label, same treatment as name and email. */
   verified?: boolean;
+  /** Short note under an editable field. Hidden once the field is verified. */
+  hint?: string;
 }) {
   const [value, setValue] = useState(currentValue);
   const [saving, setSaving] = useState(false);
@@ -90,6 +93,7 @@ export function SensitiveFieldEditor({
           </div>
         )}
       </div>
+      {!verified && hint ? <p className="hint">{hint}</p> : null}
       {error && <p className="field-error-text">{formatErrorMessage(error)}</p>}
     </div>
   );

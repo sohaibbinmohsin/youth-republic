@@ -70,6 +70,7 @@ describe("ApplyForm (dynamic)", () => {
     );
 
     expect(screen.getByLabelText("Full name")).toHaveValue("Ayesha Khan");
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("ayesha.k@example.com");
     expect(screen.getByLabelText(/Why do you want to volunteer\?/)).toBeInTheDocument();
     expect(screen.getByText("Preferred shift *")).toBeInTheDocument();
@@ -234,6 +235,7 @@ describe("ApplyForm (dynamic)", () => {
     expect(screen.getByLabelText("Institution / University *")).toBeInTheDocument();
     expect(screen.getByLabelText("Degree program *")).toBeInTheDocument();
     expect(screen.getByLabelText(/CNIC number/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Must match your official document.")).toHaveLength(3);
   });
 
   it("saves draft to cloud and shows confirmation notice when clicking Save draft", async () => {
