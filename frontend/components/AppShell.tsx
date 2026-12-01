@@ -196,13 +196,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Sticky Topbar */}
       <header className="topbar">
         <div className="topbar__row">
-          {lockAccountNav ? (
-            <div className="brand">{logo}</div>
-          ) : (
-            <Link href="/" className="brand" aria-label="Youth Republic home">
-              {logo}
-            </Link>
-          )}
+          <Link
+            href="/"
+            className="brand"
+            aria-label="Youth Republic home"
+            onClick={(event) => {
+              if (!lockAccountNav) return;
+              event.preventDefault();
+              clearRecoveryPendingCookie();
+              const supabase = getBrowserSupabaseClient();
+              void supabase.auth.signOut({ scope: "local" }).finally(() => {
+                window.location.assign("/");
+              });
+            }}
+          >
+            {logo}
+          </Link>
 
           {/* Right side actions. Hidden during password reset so the account menu cannot leave the form. */}
           {!lockAccountNav && (

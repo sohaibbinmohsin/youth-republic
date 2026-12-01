@@ -1,8 +1,7 @@
 /**
- * A password recovery link signs the person in before they choose a new password.
- * This cookie keeps that session on the reset page. It is not a login.
- * The browser can set it immediately when a recovery hash arrives, and the server
- * sets the same cookie after it verifies the link.
+ * Marks a browser that opened a recovery link and has not finished choosing a password.
+ * It is cleared when the link is expired or the password is saved. It does not block
+ * navigation: home stays available so someone can leave and sign in with the old password.
  */
 export const RECOVERY_PENDING_COOKIE = "yr-recovery-pending";
 export const RECOVERY_PENDING_MAX_AGE = 60 * 60;
@@ -24,23 +23,6 @@ export function recoveryPendingClearOptions() {
     path: "/",
     maxAge: 0,
   };
-}
-
-const RECOVERY_ALLOWED_PREFIXES = [
-  "/reset-password",
-  "/auth/confirm",
-  "/auth/recovery-pending",
-  "/auth/recovery-complete",
-  "/logout",
-];
-
-export function recoveryPendingRedirect(pathname: string, pending: boolean): string | null {
-  if (!pending) return null;
-  const allowed = RECOVERY_ALLOWED_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
-  if (allowed) return null;
-  return "/reset-password?recovery=1";
 }
 
 function readParams(input: string | URLSearchParams): URLSearchParams {

@@ -1,6 +1,6 @@
 const SESSION_RETURN_KEY = "yr_return_to";
 
-const DISALLOWED_PREFIXES = ["/login", "/register", "/logout"];
+const DISALLOWED_PREFIXES = ["/login", "/register", "/logout", "/reset-password", "/forgot-password", "/auth"];
 
 export function isValidReturnUrl(url: string | null | undefined): boolean {
   if (!url || typeof url !== "string") return false;

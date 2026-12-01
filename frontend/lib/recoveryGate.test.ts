@@ -3,19 +3,9 @@ import {
   authCallbackAction,
   expiredAuthRedirect,
   isExpiredAuthCallback,
-  recoveryPendingRedirect,
 } from "./recoveryGate";
 
 describe("recovery gate", () => {
-  it("keeps a recovery session on the reset page", () => {
-    expect(recoveryPendingRedirect("/portfolio", true)).toBe("/reset-password?recovery=1");
-    expect(recoveryPendingRedirect("/", true)).toBe("/reset-password?recovery=1");
-    expect(recoveryPendingRedirect("/reset-password", true)).toBeNull();
-    expect(recoveryPendingRedirect("/auth/confirm", true)).toBeNull();
-    expect(recoveryPendingRedirect("/logout", true)).toBeNull();
-    expect(recoveryPendingRedirect("/portfolio", false)).toBeNull();
-  });
-
   it("recognises a used or expired Supabase link", () => {
     expect(isExpiredAuthCallback("?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired")).toBe(true);
     expect(isExpiredAuthCallback("?error=access_denied&error_description=Email%20link%20is%20invalid%20or%20has%20expired")).toBe(true);

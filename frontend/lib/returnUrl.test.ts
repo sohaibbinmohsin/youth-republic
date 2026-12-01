@@ -35,6 +35,9 @@ describe("returnUrl utility", () => {
       expect(isValidReturnUrl("/register?redirectTo=/apply/1")).toBe(false);
       expect(isValidReturnUrl("/logout")).toBe(false);
       expect(isValidReturnUrl("/logout/")).toBe(false);
+      expect(isValidReturnUrl("/reset-password")).toBe(false);
+      expect(isValidReturnUrl("/reset-password?recovery=1")).toBe(false);
+      expect(isValidReturnUrl("/forgot-password")).toBe(false);
     });
 
     it("rejects open redirects and invalid protocols", () => {
