@@ -20,6 +20,7 @@ import { GuardianConsentFields, type GuardianConsentValue } from "@/components/G
 import { isMinor } from "@/lib/ageUtils";
 import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
+import { OfficialDocumentHint } from "@/components/OfficialDocumentHint";
 import { INSTITUTIONS, CITIES, PAKISTAN_PROVINCES, COUNTRIES } from "@/lib/formDatasets";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
@@ -601,6 +602,7 @@ export const ApplyForm = forwardRef<
                 onChange={(e) => setProfileField("fullName", e.target.value)}
                 placeholder="e.g. Ayesha Khan"
               />
+              <OfficialDocumentHint />
               {fieldErrors.fullName && <p className="field__error">{fieldErrors.fullName}</p>}
             </div>
 
@@ -630,6 +632,7 @@ export const ApplyForm = forwardRef<
                 value={profileDraft.dob}
                 onChange={(val) => setProfileField("dob", val)}
               />
+              <OfficialDocumentHint />
               {fieldErrors.dob && <p className="field__error">{fieldErrors.dob}</p>}
             </div>
 
@@ -779,6 +782,7 @@ export const ApplyForm = forwardRef<
                   profileDraft.idDocType === "passport" ? "e.g. AB1234567" : "35202-1234567-1"
                 }
               />
+              <OfficialDocumentHint />
               {fieldErrors.idDocNumber && <p className="field__error">{fieldErrors.idDocNumber}</p>}
             </div>
           </div>

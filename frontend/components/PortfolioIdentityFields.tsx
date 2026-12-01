@@ -21,6 +21,7 @@ export function PortfolioIdentityFields({
   idDocNumber,
   accessToken,
   identityVerified,
+  numberHint,
   onIdNumberUpdated,
   ownerId,
   documentOnFile,
@@ -33,6 +34,8 @@ export function PortfolioIdentityFields({
   accessToken: string;
   /** Accepted identity document. Hides the upload card and marks the number verified. */
   identityVerified: boolean;
+  /** Shown while the number can still be corrected. Omitted once the field is verified. */
+  numberHint?: string;
   onIdNumberUpdated: (newValue: string) => void;
   ownerId: string;
   documentOnFile: { filename?: string | null } | null;
@@ -61,6 +64,7 @@ export function PortfolioIdentityFields({
           accessToken={accessToken}
           required
           verified={identityVerified}
+          hint={numberHint}
           validate={(value) =>
             idDocType === "passport" || isValidCnic(value)
               ? null
@@ -71,14 +75,16 @@ export function PortfolioIdentityFields({
       </div>
 
       {!identityVerified && (
-        <CnicUploadField
-          accessToken={accessToken}
-          ownerId={ownerId}
-          documentOnFile={documentOnFile}
-          verificationStatus={verificationStatus}
-          rejectionReason={rejectionReason}
-          onUploaded={() => onUploaded()}
-        />
+        <div id="portfolio-identity-document" className="portfolio-scroll-target">
+          <CnicUploadField
+            accessToken={accessToken}
+            ownerId={ownerId}
+            documentOnFile={documentOnFile}
+            verificationStatus={verificationStatus}
+            rejectionReason={rejectionReason}
+            onUploaded={() => onUploaded()}
+          />
+        </div>
       )}
     </>
   );

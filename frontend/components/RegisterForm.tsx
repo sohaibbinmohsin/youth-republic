@@ -12,6 +12,7 @@ import { GuardianConsentFields, type GuardianConsentValue } from "./GuardianCons
 import { DateOfBirthInput } from "./DateOfBirthInput";
 import { AutocompleteInput } from "./AutocompleteInput";
 import { CnicUploadField } from "./CnicUploadField";
+import { OfficialDocumentHint } from "./OfficialDocumentHint";
 
 type InitialFormKeys =
   | "fullName"
@@ -406,6 +407,7 @@ export function RegisterForm({
             placeholder="e.g. Ayesha Khan"
             className={fieldErrors.fullName ? "input-error" : ""}
           />
+          <OfficialDocumentHint />
           {fieldErrors.fullName && <p className="field__error" role="alert">{fieldErrors.fullName}</p>}
         </div>
 
@@ -440,6 +442,7 @@ export function RegisterForm({
             value={form.dob}
             onChange={(val) => updateField("dob", val)}
           />
+          <OfficialDocumentHint />
           {fieldErrors.dob && <p className="field__error" role="alert">{fieldErrors.dob}</p>}
         </div>
 
@@ -660,6 +663,7 @@ export function RegisterForm({
                 placeholder={form.idDocType === "passport" ? "e.g. AB1234567" : "e.g. 35202-1234567-1"}
                 className={fieldErrors.idDocNumber ? "input-error" : ""}
               />
+              <OfficialDocumentHint />
               {fieldErrors.idDocNumber && (
                 <p className="field__error" role="alert">{fieldErrors.idDocNumber}</p>
               )}

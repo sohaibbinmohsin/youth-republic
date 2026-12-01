@@ -24,6 +24,16 @@ describe("RegisterForm", () => {
     vi.mocked(edgeFunctions.registerVolunteer).mockReset();
   });
 
+  it("tells the volunteer that name, date of birth, and CNIC must match their document", () => {
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload />);
+    const notes = screen.getAllByText("Must match your official document.");
+    expect(notes).toHaveLength(3);
+    expect(screen.getByLabelText("Full name").closest(".field")).toContainElement(notes[0]);
+    expect(screen.getByLabelText("Date of birth").closest(".field")).toContainElement(notes[1]);
+    expect(screen.getByLabelText("CNIC number").closest(".field")).toContainElement(notes[2]);
+    expect(screen.getByLabelText("Email").closest(".field")).not.toHaveTextContent("Must match your official document.");
+  });
+
   it("does not show guardian fields for an adult DOB", async () => {
     const user = userEvent.setup();
     render(<RegisterForm accessToken={accessToken} email="test@example.com" />);

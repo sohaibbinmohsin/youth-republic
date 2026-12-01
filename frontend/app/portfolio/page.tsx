@@ -11,6 +11,8 @@ import { ProfileFieldEditor } from "@/components/ProfileFieldEditor";
 import { CITIES, INSTITUTIONS } from "@/lib/formDatasets";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
 import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
+import { PortfolioDateOfBirthField } from "@/components/PortfolioDateOfBirthField";
+import { OFFICIAL_DOCUMENT_HINT } from "@/components/OfficialDocumentHint";
 import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
@@ -278,6 +280,9 @@ export default function PortfolioPage() {
   const identityRequest = useRef(0);
   const [showLogHoursModal, setShowLogHoursModal] = useState(false);
   const [selectedParticipationForHours, setSelectedParticipationForHours] = useState<string | null>(null);
+  // Bumped on every "go to this details field" click so a second click still
+  // scrolls when the details tab is already open.
+  const [detailsScroll, setDetailsScroll] = useState<{ id: string; nonce: number } | null>(null);
 
   async function loadAll() {
     const supabase = getBrowserSupabaseClient();
@@ -619,6 +624,26 @@ export default function PortfolioPage() {
     loadAll().finally(() => setSectionsLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (activeTab !== "details" || !detailsScroll) return;
+    const el = document.getElementById(detailsScroll.id);
+    if (!el) return;
+    if (typeof el.scrollIntoView === "function") {
+      try {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch {
+        // jsdom does not implement scroll options.
+      }
+    }
+    const focusTarget = el.querySelector<HTMLElement>("input:not([type='hidden']), textarea, select");
+    if (!focusTarget) return;
+    try {
+      focusTarget.focus({ preventScroll: true });
+    } catch {
+      focusTarget.focus();
+    }
+  }, [activeTab, detailsScroll]);
+
   if (totalVerifiedHours === null || volunteer === null || !accessToken) {
     return <PortfolioLoading />;
   }
@@ -694,7 +719,17 @@ export default function PortfolioPage() {
           <p style={{ margin: "0 0 .75rem" }}>
             Upload a new identity document and it will be submitted for verification.
           </p>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => setActiveTab("details")}>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            onClick={() => {
+              setActiveTab("details");
+              setDetailsScroll((current) => ({
+                id: "portfolio-identity-document",
+                nonce: (current?.nonce ?? 0) + 1,
+              }));
+            }}
+          >
             Upload a new document
           </button>
         </div>
@@ -1161,11 +1196,19 @@ export default function PortfolioPage() {
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, phone: String(newValue) } : v))}
               />
 
+              <PortfolioDateOfBirthField
+                currentValue={volunteer.dob ?? ""}
+                accessToken={accessToken}
+                verified={isVerified}
+                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, dob: newValue } : v))}
+              />
+
               <PortfolioIdentityFields
                 idDocType={volunteer.id_doc_type}
                 idDocNumber={volunteer.id_doc_number ?? ""}
                 accessToken={accessToken}
                 identityVerified={isVerified}
+                numberHint={isVerified ? undefined : OFFICIAL_DOCUMENT_HINT}
                 onIdNumberUpdated={(newValue) =>
                   setVolunteer((v) => (v ? { ...v, id_doc_number: newValue } : v))
                 }
