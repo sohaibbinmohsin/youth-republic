@@ -1,7 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { authConfirmRedirectTarget } from "@/lib/authRedirect";
+import { authConfirmRedirectTarget, isRecoveryNext } from "@/lib/authRedirect";
+import {
+  RECOVERY_PENDING_COOKIE,
+  expiredAuthRedirect,
+  isExpiredAuthCallback,
+  recoveryPendingClearOptions,
+  recoveryPendingSetOptions,
+} from "@/lib/recoveryGate";
 
 const DEFAULT_SUPABASE_URL = "https://kbotpktgojpvkotigrjh.supabase.co";
 const DEFAULT_SUPABASE_ANON_KEY =
@@ -51,12 +58,16 @@ export async function GET(request: NextRequest) {
     },
   });
 
+  const expired = isExpiredAuthCallback(url.search);
+  const signupFailure = type === "signup" || type === "email" || type === "invite" || type === "email_change";
+  const recovery = isRecoveryNext(type, next) || (expired && !signupFailure);
+
   let verified = false;
   try {
-    if (tokenHash && isEmailOtpType(type)) {
+    if (!expired && tokenHash && isEmailOtpType(type)) {
       const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
       verified = !error;
-    } else if (code) {
+    } else if (!expired && code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       verified = !error;
     }
@@ -64,10 +75,23 @@ export async function GET(request: NextRequest) {
     verified = false;
   }
 
-  const location = authConfirmRedirectTarget({ type, next, verified });
+  if (expired || (!verified && recovery)) {
+    await supabase.auth.signOut({ scope: "local" });
+  } else if (!verified) {
+    pendingCookies.length = 0;
+  }
+
+  const location = expired
+    ? expiredAuthRedirect(url.pathname, url.search) ?? "/reset-password?error=invalid"
+    : authConfirmRedirectTarget({ type, next, verified });
   const response = NextResponse.redirect(new URL(location, request.url));
   pendingCookies.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, options);
   });
+  if (verified && recovery) {
+    response.cookies.set(RECOVERY_PENDING_COOKIE, "1", recoveryPendingSetOptions());
+  } else if (expired || (!verified && recovery)) {
+    response.cookies.set(RECOVERY_PENDING_COOKIE, "", recoveryPendingClearOptions());
+  }
   return response;
 }

@@ -6,6 +6,11 @@ import { usePathname } from "next/navigation";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { getCoolName, getAvatarInitials } from "@/lib/coolNames";
 import { recordReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
+import {
+  authCallbackAction,
+  clearRecoveryPendingCookie,
+  markRecoveryPendingCookie,
+} from "@/lib/recoveryGate";
 
 const NAV_LINKS = [
   { href: "/", label: "Opportunities" },
@@ -63,13 +68,30 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       syncUser(data.session?.user ?? null);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY" && session?.user) {
+        markRecoveryPendingCookie();
+        void fetch("/auth/recovery-pending", { method: "POST" });
+        if (window.location.pathname !== "/reset-password") {
+          window.location.assign("/reset-password?recovery=1");
+        }
+      }
       syncUser(session?.user ?? null);
     });
 
     return () => {
       subscription.unsubscribe();
     };
+  }, [pathname]);
+
+  useEffect(() => {
+    if (authCallbackAction(window.location.href) !== "expired") return;
+    clearRecoveryPendingCookie();
+    const supabase = getBrowserSupabaseClient();
+    void supabase.auth.signOut({ scope: "local" }).finally(() => {
+      const failedHere = window.location.pathname === "/reset-password" && window.location.search.includes("error=invalid");
+      if (!failedHere) window.location.replace("/reset-password?error=invalid");
+    });
   }, [pathname]);
 
   useEffect(() => {
@@ -116,6 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      clearRecoveryPendingCookie();
       const supabase = getBrowserSupabaseClient();
       await supabase.auth.signOut();
     } catch {
