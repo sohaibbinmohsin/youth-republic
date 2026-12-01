@@ -47,8 +47,11 @@ interface Fixtures {
   }>;
 }
 
-function mockSupabase(f: Fixtures) {
-  const session = { access_token: "t", user: { id: "auth-1" } };
+function mockSupabase(f: Fixtures, emailConfirmedAt: string | null = null) {
+  const session = {
+    access_token: "t",
+    user: { id: "auth-1", email: f.volunteer?.email, email_confirmed_at: emailConfirmedAt },
+  };
   return {
     auth: { getSession: vi.fn().mockResolvedValue({ data: { session } }) },
     from(table: string) {
@@ -404,6 +407,36 @@ describe("PortfolioPage", () => {
     expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+    expect(screen.getByText("Unverified")).toBeInTheDocument();
+    expect(screen.getByLabelText("Email address")).not.toHaveAttribute("readonly");
+    expect(screen.getByRole("button", { name: "Resend verification email" })).toBeInTheDocument();
+  });
+
+  it("shows a verified email as read-only with no resend", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+        },
+        totalVerifiedHours: 10,
+      }, "2026-01-02T00:00:00Z") as never,
+    );
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    const email = await screen.findByLabelText("Email address");
+    expect(email).toHaveValue("aisha@example.com");
+    expect(email).toHaveAttribute("readonly");
+    expect(screen.getAllByText("Verified").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Unverified")).not.toBeInTheDocument();
   });
 
   it("shows empty emergency contact fields on the details tab before the profile is saved", async () => {

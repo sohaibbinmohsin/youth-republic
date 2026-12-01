@@ -9,6 +9,7 @@ export interface ApplyToOpportunityInput {
   opportunityId: string;
   answers: Record<string, unknown>;
   attachmentIds?: string[];
+  emailVerified?: boolean;
 }
 export interface ApplyToOpportunityResult { applicationId: string; }
 
@@ -23,6 +24,8 @@ export async function applyToOpportunity(
   supabase: SupabaseClient,
   input: ApplyToOpportunityInput,
 ): Promise<ApplyToOpportunityResult> {
+  if (input.emailVerified === false) throw new Error("email_unverified");
+
   const { data: volunteer, error: vErr } = await supabase.from("volunteers")
     .select("id, full_name, email, phone, id_doc_number, emergency_contact").eq("id", input.volunteerId).single();
   if (vErr || !volunteer) throw new Error("not_found");
