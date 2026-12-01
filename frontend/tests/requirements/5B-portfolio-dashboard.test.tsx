@@ -11,7 +11,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, it, expect } from "vitest";
 
 import { PortfolioSummary } from "@/components/PortfolioSummary";
-import Home from "@/app/page";
+import Home from "@/app/(hub)/page";
 import PortfolioPage from "@/app/portfolio/page";
 import { HOURS_VERIFICATION_STATUSES } from "./_helpers";
 
@@ -88,10 +88,10 @@ describe("§5B/§6 Portfolio — the chronological, additive record", () => {
 
 describe("§4 Volunteer navigation — Home / Dashboard", () => {
   // Full assertion coverage (anonymous vs. logged-in dashboard content) lives
-  // in app/page.test.tsx, which mocks getBrowserSupabaseClient — that mocking
+  // in app/(hub)/page.test.tsx, which mocks getBrowserSupabaseClient — that mocking
   // belongs next to the page, not duplicated here. This is the traceability
   // pointer back to §4; it at least catches Home failing to import/render.
-  it("[4] the volunteer landing page is a dashboard (profile summary + applications + hours), not a marketing page — see app/page.test.tsx", () => {
+  it("[4] the volunteer landing page is a dashboard (profile summary + applications + hours), not a marketing page — see app/(hub)/page.test.tsx", () => {
     expect(Home).toBeDefined();
   });
 });

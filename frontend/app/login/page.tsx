@@ -61,11 +61,17 @@ function LoginForm() {
       ? `/register?redirectTo=${encodeURIComponent(redirectToParam)}`
       : "/register";
   });
+  const [forgotHref, setForgotHref] = useState(() => {
+    return redirectToParam
+      ? `/forgot-password?redirectTo=${encodeURIComponent(redirectToParam)}`
+      : "/forgot-password";
+  });
 
   useEffect(() => {
     const effectiveReturn = getEffectiveReturnUrl(redirectToParam);
     if (effectiveReturn && effectiveReturn !== "/portfolio") {
       setRegisterHref(`/register?redirectTo=${encodeURIComponent(effectiveReturn)}`);
+      setForgotHref(`/forgot-password?redirectTo=${encodeURIComponent(effectiveReturn)}`);
     }
   }, [redirectToParam]);
 
@@ -144,6 +150,9 @@ function LoginForm() {
               {fieldErrors.password && fieldErrors.password.trim() !== "" && (
                 <p className="field__error" role="alert">{fieldErrors.password}</p>
               )}
+              <p className="altline" style={{ marginTop: "0.35rem", textAlign: "right" }}>
+                <Link href={forgotHref}>Forgot password?</Link>
+              </p>
             </div>
 
             <div className="field-checkbox" style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", marginTop: "0.75rem", marginBottom: "0.75rem" }}>
