@@ -14,6 +14,12 @@ import { DuotoneArt, getOrgConfig } from "@/components/DuotoneArt";
 import { fetchOpportunityServer as fetchOpportunity } from "@/lib/opportunityDataServer";
 import { ApplyHint } from "@/components/ApplyHint";
 import { buildOpportunityShareMetadata, getPublicSiteUrl, toShareDrive } from "@/lib/og/shareCard";
+import {
+  MULTIPLE_CITIES_LABEL,
+  cardCityLabel,
+  driveCityDetailLabel,
+  noticeboardDriveCities,
+} from "@/lib/noticeboardCities";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -62,6 +68,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   const orgColor = org.brand_color ?? orgConf.color;
   const orgMonogram = orgConf.monogram;
 
+  const driveCities = noticeboardDriveCities(opp);
   const causeKey = (opp.type || "").toLowerCase();
   const tagClass =
     causeKey === "environment" ? "tag--env" :
@@ -85,9 +92,16 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     activityEndAt: opp.activity_end_at,
   });
 
+  const cityLabel = cardCityLabel(driveCities);
   const locationDisplay = opp.is_online
     ? "Online"
-    : (opp.location ?? "Lahore");
+    : cityLabel === MULTIPLE_CITIES_LABEL
+      ? MULTIPLE_CITIES_LABEL
+      : driveCities.length > 1
+        ? opp.venue?.trim()
+          ? `${opp.venue.trim()}, ${cityLabel}`
+          : cityLabel
+        : (opp.location ?? opp.city ?? "Lahore");
 
   return (
     <section data-route="opportunity" className="pb-12">
@@ -246,8 +260,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           <dl className="facts">
             {!opp.is_online && (
               <>
-                <dt>City</dt>
-                <dd>{opp.city || opp.location?.split(" · ")[0] || "Lahore"}</dd>
+                <dt>{driveCityDetailLabel(driveCities.length)}</dt>
+                <dd>
+                  {driveCities.length > 1
+                    ? driveCities.join(", ")
+                    : opp.city || opp.location?.split(" · ")[0] || "Lahore"}
+                </dd>
                 {Boolean(opp.venue?.trim() || (opp.location?.includes(" · ") && opp.location.split(" · ").slice(1).join(" · ").trim())) && (
                   <>
                     <dt>Venue</dt>

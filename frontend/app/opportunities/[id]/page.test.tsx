@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import OpportunityDetailPage, { generateMetadata } from "./page";
 import { fetchOpportunityServer } from "@/lib/opportunityDataServer";
@@ -60,6 +60,50 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
 
     const mobileBar = container.querySelector(".mobile-action-bar");
     expect(mobileBar).toBeNull();
+  });
+});
+
+describe("OpportunityDetailPage key details", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("lists every city under Cities and keeps a single city under City", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-cities",
+      name: "Ramazan Dastarkhawan",
+      type: "community",
+      city: "Lahore, Karachi, Islamabad",
+      location: "Lahore, Karachi, Islamabad · Community Hall",
+      venue: "Community Hall",
+      is_online: false,
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as any);
+
+    const many = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-cities" }) });
+    const { unmount } = render(many);
+    const facts = document.querySelector(".facts") as HTMLElement;
+    expect(within(facts).getByText("Cities")).toBeInTheDocument();
+    expect(within(facts).getByText("Lahore, Karachi, Islamabad")).toBeInTheDocument();
+    expect(within(facts).queryByText("Multiple cities")).not.toBeInTheDocument();
+    expect(document.querySelector(".detail__meta")).toHaveTextContent("Multiple cities");
+    unmount();
+
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-one",
+      name: "Beach Cleanup",
+      type: "environment",
+      city: "Karachi",
+      location: "Karachi",
+      is_online: false,
+      organizations: { name: "Green Crescent", brand_color: "#0B7A3B", logo_url: null },
+    } as any);
+
+    const one = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-one" }) });
+    render(one);
+    const oneFacts = document.querySelector(".facts") as HTMLElement;
+    expect(within(oneFacts).getByText("City")).toBeInTheDocument();
+    expect(within(oneFacts).getByText("Karachi")).toBeInTheDocument();
   });
 });
 

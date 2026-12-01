@@ -30,6 +30,11 @@ export interface OpportunitySummary {
 
 import { DuotoneArt, getOrgConfig } from "./DuotoneArt";
 import { isDisplayableLogo } from "@/lib/orgLogo";
+import {
+  MULTIPLE_CITIES_LABEL,
+  cardCityLabel,
+  noticeboardDriveCities,
+} from "@/lib/noticeboardCities";
 
 export function OpportunityCard({ opportunity }: { opportunity: OpportunitySummary }) {
   const [imgLoaded, setImgLoaded] = useState(false);
@@ -53,8 +58,16 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
   const isOnline = Boolean(opportunity.isOnline);
   const city = opportunity.city?.trim() || opportunity.location?.trim() || "";
   const venue = opportunity.venue?.trim();
+  const cities = noticeboardDriveCities(opportunity);
+  const cityLabel = cardCityLabel(cities);
   const locationText = isOnline
     ? "Online"
+    : cityLabel === MULTIPLE_CITIES_LABEL
+    ? MULTIPLE_CITIES_LABEL
+    : cities.length > 1
+    ? venue
+      ? `${venue}, ${cityLabel}`
+      : cityLabel
     : venue && city
     ? `${venue}, ${city}`
     : city || venue || "Lahore";
