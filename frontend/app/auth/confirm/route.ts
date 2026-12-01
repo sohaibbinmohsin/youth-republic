@@ -1,0 +1,73 @@
+import { createServerClient } from "@supabase/ssr";
+import type { EmailOtpType } from "@supabase/supabase-js";
+import { NextResponse, type NextRequest } from "next/server";
+import { authConfirmRedirectTarget } from "@/lib/authRedirect";
+
+const DEFAULT_SUPABASE_URL = "https://kbotpktgojpvkotigrjh.supabase.co";
+const DEFAULT_SUPABASE_ANON_KEY =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imtib3Rwa3Rnb2pwdmtvdGlncmpoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODc0ODk2NzIsImV4cCI6MjEwMzA2NTY3Mn0.RaE7H0eWCNrvAzfiMJdnQ1Nwr1zipUjgqVNdJY-1PZ4";
+
+const OTP_TYPES = new Set<EmailOtpType>([
+  "signup",
+  "invite",
+  "magiclink",
+  "recovery",
+  "email_change",
+  "email",
+]);
+
+export const dynamic = "force-dynamic";
+
+function isEmailOtpType(value: string | null): value is EmailOtpType {
+  return Boolean(value && OTP_TYPES.has(value as EmailOtpType));
+}
+
+/**
+ * Landing route for signup confirmation and password recovery.
+ * Custom templates call this with token_hash. The default Supabase link
+ * arrives with a PKCE code on the same path via emailRedirectTo.
+ */
+export async function GET(request: NextRequest) {
+  const url = new URL(request.url);
+  const tokenHash = url.searchParams.get("token_hash");
+  const type = url.searchParams.get("type");
+  const code = url.searchParams.get("code");
+  const next = url.searchParams.get("next");
+
+  const pendingCookies: { name: string; value: string; options?: Parameters<NextResponse["cookies"]["set"]>[2] }[] =
+    [];
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || DEFAULT_SUPABASE_URL;
+  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || DEFAULT_SUPABASE_ANON_KEY;
+  const supabase = createServerClient(supabaseUrl, supabaseKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet) {
+        pendingCookies.length = 0;
+        pendingCookies.push(...cookiesToSet);
+      },
+    },
+  });
+
+  let verified = false;
+  try {
+    if (tokenHash && isEmailOtpType(type)) {
+      const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
+      verified = !error;
+    } else if (code) {
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      verified = !error;
+    }
+  } catch {
+    verified = false;
+  }
+
+  const location = authConfirmRedirectTarget({ type, next, verified });
+  const response = NextResponse.redirect(new URL(location, request.url));
+  pendingCookies.forEach(({ name, value, options }) => {
+    response.cookies.set(name, value, options);
+  });
+  return response;
+}

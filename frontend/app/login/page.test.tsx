@@ -76,6 +76,20 @@ describe("LoginPage", () => {
     });
   });
 
+  it("links to the forgot-password screen", () => {
+    render(<LoginPage />);
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/forgot-password");
+  });
+
+  it("keeps redirectTo on the forgot-password link", () => {
+    mockSearchParams = new URLSearchParams("redirectTo=%2Fapply%2Fopp-1");
+    render(<LoginPage />);
+    expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute(
+      "href",
+      "/forgot-password?redirectTo=%2Fapply%2Fopp-1",
+    );
+  });
+
   it("defaults to /portfolio when no return journey exists", async () => {
     signInWithPassword.mockResolvedValue({ data: { session: { access_token: "t" } }, error: null });
     const user = userEvent.setup();

@@ -7,6 +7,9 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { RegisterForm } from "@/components/RegisterForm";
 import { getEffectiveReturnUrl, clearReturnUrl } from "@/lib/returnUrl";
 import { validatePassword } from "@/lib/passwordUtils";
+import { isDisallowedAuthRedirect, signupEmailRedirectUrl } from "@/lib/authRedirect";
+
+const FROM_EMAIL = "youth-republic@themohsinproject.org";
 
 function RegisterContent() {
   const router = useRouter();
@@ -21,8 +24,12 @@ function RegisterContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [awaitingEmailConfirmation, setAwaitingEmailConfirmation] = useState(false);
+  const [resendState, setResendState] = useState<"idle" | "sending" | "sent">("idle");
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const redirectToParam = searchParams.get("redirectTo");
+  const confirmLinkFailed = searchParams.get("error") === "confirm";
   const targetDestination = getEffectiveReturnUrl(redirectToParam);
   const isApplyFlow =
     targetDestination.startsWith("/apply") ||
@@ -80,25 +87,68 @@ function RegisterContent() {
     setLoading(true);
     try {
       const supabase = getBrowserSupabaseClient();
-      const { data, error } = await supabase.auth.signUp({
+      const emailRedirectTo = signupEmailRedirectUrl(window.location.origin, targetDestination);
+      let { data, error } = await supabase.auth.signUp({
         email: email.trim(),
         password,
         options: {
           data: {
             full_name: fullName.trim(),
           },
+          emailRedirectTo,
         },
       });
-      if (error || !data.session) {
-        setSignupError(error?.message ?? "Failed to create account");
-        setLoading(false);
+      // Allow-list misses must not block signup while confirmation is still off.
+      if (error && isDisallowedAuthRedirect(error.message)) {
+        const retry = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: {
+            data: {
+              full_name: fullName.trim(),
+            },
+          },
+        });
+        data = retry.data;
+        error = retry.error;
+      }
+      if (error) {
+        setSignupError(error.message || "Failed to create account");
         return;
       }
-      setAccessToken(data.session.access_token);
-      setLoading(false);
+      if (data.session) {
+        setAccessToken(data.session.access_token);
+        return;
+      }
+      setAwaitingEmailConfirmation(true);
     } catch (err) {
       setSignupError(err instanceof Error ? err.message : "Signup error");
+    } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleResend() {
+    setResendError(null);
+    setResendState("sending");
+    try {
+      const supabase = getBrowserSupabaseClient();
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim(),
+        options: {
+          emailRedirectTo: signupEmailRedirectUrl(window.location.origin, targetDestination),
+        },
+      });
+      if (error) {
+        setResendError(error.message);
+        setResendState("idle");
+        return;
+      }
+      setResendState("sent");
+    } catch (err) {
+      setResendError(err instanceof Error ? err.message : "Could not resend email");
+      setResendState("idle");
     }
   }
 
@@ -120,14 +170,18 @@ function RegisterContent() {
       <div className="pane">
         <div className="auth-head">
           <h1 className="display">
-            {accessToken
+            {awaitingEmailConfirmation
+              ? "Check your email"
+              : accessToken
               ? isApplyFlow
                 ? "Complete your profile"
                 : "Build your portfolio"
               : "Create account"}
           </h1>
           <p>
-            {accessToken
+            {awaitingEmailConfirmation
+              ? "Open the confirmation link to finish creating your account."
+              : accessToken
               ? isApplyFlow
                 ? "Complete your profile details to proceed with your application."
                 : "Tell us a bit about yourself to power your verified volunteer portfolio. You can also skip and fill this later."
@@ -154,12 +208,40 @@ function RegisterContent() {
             )}
           </div>
 
-          {!accessToken ? (
+          {awaitingEmailConfirmation ? (
+            <div className="form-narrow">
+              <p>
+                We sent a confirmation link to <strong>{email.trim()}</strong>.
+              </p>
+              <p className="hint">The message is from Youth Republic ({FROM_EMAIL}).</p>
+              {resendError && (
+                <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
+                  {resendError}
+                </div>
+              )}
+              {resendState === "sent" && (
+                <div className="notice" style={{ background: "var(--st-pos-bg)", color: "var(--st-pos-fg)" }} role="status">
+                  Confirmation email sent again.
+                </div>
+              )}
+              <button
+                type="button"
+                className="btn btn--primary btn--block"
+                onClick={handleResend}
+                disabled={resendState === "sending"}
+              >
+                {resendState === "sending" ? "Sending..." : "Resend email"}
+              </button>
+              <p className="altline" style={{ marginTop: "1.25rem", textAlign: "center" }}>
+                Already confirmed? <Link href={loginHref}>Sign in</Link>
+              </p>
+            </div>
+          ) : !accessToken ? (
             /* STEP 1: Account */
             <form className="form-narrow" onSubmit={handleSignUp} noValidate>
-              {signupError && (
+              {(signupError || confirmLinkFailed) && (
                 <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
-                  {signupError}
+                  {signupError ?? "That confirmation link is invalid or has expired. Enter your details to send a new one."}
                 </div>
               )}
 
