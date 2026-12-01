@@ -82,9 +82,10 @@ describe("§5A Registration — mandatory identity, contact & matching fields", 
     expect(screen.queryByLabelText(/cnic|b-?form/i)).not.toBeInTheDocument();
   });
 
-  it("[5A] never asks for Emergency Contact at registration (doc: required once selected for an in-person activity)", () => {
+  it("[5A] shows empty emergency contact fields on the details form before the first save", () => {
     render(<RegisterForm accessToken={ACCESS_TOKEN} email="aisha@example.com" />);
-    expect(screen.queryByLabelText(/emergency contact/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
   });
 
   it("[5A] surfaces the server's rejection reason without losing the entered data", async () => {
@@ -133,7 +134,7 @@ describe("§5A Registration — unique, human-readable Volunteer ID", () => {
     expect(result.volunteerCode).toMatch(VOLUNTEER_ID_PATTERN);
   });
 
-  it("[5A] shows the new Volunteer ID to the volunteer on successful registration", async () => {
+  it("[5A] keeps the details form after save instead of showing the Volunteer ID card", async () => {
     vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({
       volunteerId: "vol-1",
       volunteerCode: "YR-2026-00142",
@@ -144,7 +145,13 @@ describe("§5A Registration — unique, human-readable Volunteer ID", () => {
     await fillMandatory(user);
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
-    expect(await screen.findByText("YR-2026-00142")).toBeInTheDocument();
+    await waitFor(() => {
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalled();
+    });
+    expect(screen.queryByText("YR-2026-00142")).not.toBeInTheDocument();
+    expect(screen.queryByText(/your Volunteer ID/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Full name")).toHaveValue("Aisha Khan");
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
   });
 });
 

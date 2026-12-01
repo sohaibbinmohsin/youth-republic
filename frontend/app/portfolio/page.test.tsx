@@ -22,7 +22,8 @@ interface Fixtures {
     identity_rejection_reason?: string | null;
     email?: string;
     phone?: string;
-  };
+    emergency_contact?: { name: string; phone: string } | null;
+  } | null;
   totalVerifiedHours: number;
   chapterLink?: { chapters: { name: string } } | null;
   applications?: Array<{ id: string; opportunity_id?: string; status: string; opportunities: { id?: string; name: string; type?: string; location?: string } | null; organizations?: { name: string } | null }>;
@@ -401,5 +402,26 @@ describe("PortfolioPage", () => {
     expect(await screen.findByLabelText("Phone number")).toBeInTheDocument();
     expect(screen.getByLabelText("City")).toBeInTheDocument();
     expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+  });
+
+  it("shows empty emergency contact fields on the details tab before the profile is saved", async () => {
+    localStorage.clear();
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: null,
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+    expect(screen.getByLabelText("Full name")).toHaveValue("");
   });
 });

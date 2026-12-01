@@ -245,3 +245,26 @@ Deno.test("registerVolunteer flags a near-duplicate without blocking registratio
 
   assertEquals(logRows?.length, 1);
 });
+
+Deno.test("registerVolunteer stores an emergency contact supplied with the profile", async () => {
+  const supabase = testClient();
+  const authUserId = await createAuthUser(supabase);
+  const result = await registerVolunteer(supabase, {
+    authUserId,
+    ...baseInput,
+    email: baseInput.email(),
+    phone: baseInput.phone(),
+    dob: "1999-01-01",
+    idDocType: "cnic",
+    idDocNumber: `35202-${Math.floor(Math.random() * 10000000)}-1`,
+    idDocAttachmentId: await createIdDoc(supabase, authUserId),
+    emergencyContact: { name: "Sara Khan", phone: "0300 7654321" },
+  });
+
+  const { data: volunteer } = await supabase
+    .from("volunteers")
+    .select("emergency_contact")
+    .eq("id", result.volunteerId)
+    .single();
+  assertEquals(volunteer!.emergency_contact, { name: "Sara Khan", phone: "0300 7654321" });
+});

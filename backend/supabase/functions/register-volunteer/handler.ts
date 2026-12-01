@@ -18,6 +18,17 @@ export interface RegisterVolunteerInput {
   guardianName?: string;
   guardianContact?: string;
   guardianConsent?: boolean;
+  emergencyContact?: { name?: string; phone?: string } | null;
+}
+
+function normalizeEmergencyContact(
+  contact: RegisterVolunteerInput["emergencyContact"],
+): { name: string; phone: string } | null {
+  if (!contact || typeof contact !== "object") return null;
+  const name = typeof contact.name === "string" ? contact.name.trim() : "";
+  const phone = typeof contact.phone === "string" ? contact.phone.trim() : "";
+  if (!name && !phone) return null;
+  return { name, phone };
 }
 
 export interface RegisterVolunteerResult {
@@ -125,6 +136,7 @@ export async function registerVolunteer(
       guardian_name: input.guardianName ?? null,
       guardian_contact: input.guardianContact ?? null,
       guardian_consent_at: input.guardianConsent ? new Date().toISOString() : null,
+      emergency_contact: normalizeEmergencyContact(input.emergencyContact),
     })
     .select("id, volunteer_code")
     .single();

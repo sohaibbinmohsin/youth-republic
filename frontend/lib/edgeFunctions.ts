@@ -63,6 +63,7 @@ export interface RegisterVolunteerPayload {
   guardianName?: string;
   guardianContact?: string;
   guardianConsent?: boolean;
+  emergencyContact?: { name: string; phone: string };
 }
 export interface RegisterVolunteerResponse {
   volunteerId: string;
