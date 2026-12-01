@@ -90,7 +90,35 @@ describe("RegisterForm", () => {
     expect(await screen.findByText("minor_consent_required")).toBeInTheDocument();
   });
 
-  it("shows the new Volunteer ID instead of calling onSuccess immediately, then calls it once the volunteer continues", async () => {
+  it("shows empty emergency contact fields before the form has been saved", () => {
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+  });
+
+  it("sends the emergency contact with the profile when it is filled in", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v1", volunteerCode: "YR-2026-000001" });
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
+    await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
+    await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          emergencyContact: { name: "Sara Khan", phone: "0300 7654321" },
+        }),
+        accessToken,
+      );
+    });
+  });
+
+  it("keeps the editable fields after save and does not show the Volunteer ID card", async () => {
     vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v1", volunteerCode: "YR-2026-000001" });
     const onSuccess = vi.fn();
     const user = userEvent.setup();
@@ -100,11 +128,13 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
-    expect(await screen.findByText("YR-2026-000001")).toBeInTheDocument();
-    expect(onSuccess).not.toHaveBeenCalled();
-
-    await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(onSuccess).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByText("YR-2026-000001")).not.toBeInTheDocument();
+    expect(screen.queryByText(/your Volunteer ID/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Full name")).toHaveValue("Test Volunteer");
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
   });
 
   it("blocks submit and shows which fields are missing when mandatory fields are left blank", async () => {

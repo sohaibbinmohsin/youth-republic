@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { CustomSelect } from "@/components/CustomSelect";
 
-import { registerVolunteer, ValidationError, type RegisterVolunteerPayload, type RegisterVolunteerResponse } from "@/lib/edgeFunctions";
+import { registerVolunteer, ValidationError, type RegisterVolunteerPayload } from "@/lib/edgeFunctions";
 import { isMinor } from "@/lib/ageUtils";
 import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
@@ -26,7 +26,9 @@ type InitialFormKeys =
   | "degreeProgram"
   | "idDocType"
   | "idDocNumber"
-  | "idDocAttachmentId";
+  | "idDocAttachmentId"
+  | "emergencyContactName"
+  | "emergencyContactPhone";
 
 const initialForm: Record<InitialFormKeys, string> = {
   fullName: "",
@@ -42,6 +44,8 @@ const initialForm: Record<InitialFormKeys, string> = {
   idDocType: "cnic",
   idDocNumber: "",
   idDocAttachmentId: "",
+  emergencyContactName: "",
+  emergencyContactPhone: "",
 };
 
 const MANDATORY_FIELD_LABELS: Record<string, string> = {
@@ -114,7 +118,6 @@ export function RegisterForm({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [successResult, setSuccessResult] = useState<RegisterVolunteerResponse | null>(null);
 
   const minor = form.dob !== "" && isMinor(form.dob);
   const showGuardianFields = minor;
@@ -227,7 +230,8 @@ export function RegisterForm({
       if (errorsMap) {
         const order = [
           "fullName", "phone", "email", "dob", "gender", "institution",
-          "city", "province", "country", "degreeProgram", "guardianName",
+          "city", "province", "country", "degreeProgram",
+          "emergencyContactName", "emergencyContactPhone", "guardianName",
           "guardianContact", "guardianConsent", "idDocNumber", "idDocType", "idDocAttachmentId"
         ];
         for (const key of order) {
@@ -263,6 +267,7 @@ export function RegisterForm({
     }
 
     setSubmitting(true);
+    let saved = false;
     try {
       // If a document upload is currently in flight, wait briefly for it to complete
       let resolvedAttachmentId = form.idDocAttachmentId.trim() || undefined;
@@ -280,6 +285,8 @@ export function RegisterForm({
         }
       }
 
+      const emergencyName = form.emergencyContactName.trim();
+      const emergencyPhone = form.emergencyContactPhone.trim();
       const payload: RegisterVolunteerPayload = {
         fullName: form.fullName.trim(),
         email: form.email.trim(),
@@ -294,11 +301,14 @@ export function RegisterForm({
         idDocType: (form.idDocType as "cnic" | "b_form" | "passport") || (minor ? "b_form" : "cnic"),
         idDocNumber: form.idDocNumber.trim() || undefined,
         idDocAttachmentId: resolvedAttachmentId,
+        ...(emergencyName || emergencyPhone
+          ? { emergencyContact: { name: emergencyName, phone: emergencyPhone } }
+          : {}),
         ...(showGuardianFields ? guardian : {}),
       };
 
-      const result = await registerVolunteer(payload, accessToken);
-      setSuccessResult(result);
+      await registerVolunteer(payload, accessToken);
+      saved = true;
     } catch (err) {
       if (err instanceof ValidationError) {
         setFieldErrors(err.fieldErrors || {});
@@ -361,30 +371,7 @@ export function RegisterForm({
     } finally {
       setSubmitting(false);
     }
-  }
-
-  if (successResult) {
-    return (
-      <div className="idcard" aria-live="polite">
-        <span className="pill pill--pend" style={{ marginBottom: ".75rem" }}>
-          Verification pending
-        </span>
-        <div className="k">Welcome to Youth Republic: your Volunteer ID</div>
-        <div className="v">{successResult.volunteerCode}</div>
-        <p className="hint">
-          An admin will verify your details. You’ll be emailed once your account is verified, and you can browse and apply meanwhile.
-        </p>
-        <button
-          type="button"
-          aria-label={submitLabel ? "Continue to application" : "Continue"}
-          onClick={() => onSuccess?.()}
-          className="btn btn--primary btn--block"
-          style={{ marginTop: "1.25rem" }}
-        >
-          {submitLabel ? "Continue to application" : "Continue"}
-        </button>
-      </div>
-    );
+    if (saved) onSuccess?.();
   }
 
   return (
@@ -542,6 +529,29 @@ export function RegisterForm({
         />
         {fieldErrors.degreeProgram && <p className="field__error" role="alert">{fieldErrors.degreeProgram}</p>}
       </div>
+
+      <div className="grid-2">
+        <div className="field">
+          <label htmlFor="emergencyContactName">Emergency contact name</label>
+          <input
+            id="emergencyContactName"
+            value={form.emergencyContactName}
+            onChange={(e) => updateField("emergencyContactName", e.target.value)}
+            placeholder="Next of kin"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="emergencyContactPhone">Emergency contact phone</label>
+          <input
+            id="emergencyContactPhone"
+            inputMode="tel"
+            value={form.emergencyContactPhone}
+            onChange={(e) => updateField("emergencyContactPhone", formatPhoneNumber(e.target.value))}
+            placeholder="0300 1234567"
+          />
+        </div>
+      </div>
+      <p className="hint">Next of kin.</p>
 
       {showGuardianFields && (
         <GuardianConsentFields
