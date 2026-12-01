@@ -11,6 +11,15 @@ import { isDisallowedAuthRedirect, signupEmailRedirectUrl } from "@/lib/authRedi
 import { isEmailVerified } from "@/lib/emailVerification";
 
 const FROM_EMAIL = "youth-republic@themohsinproject.org";
+const SUPPORT_EMAIL = "support@themohsinproject.org";
+
+function accountAlreadyExists(
+  user: { identities?: unknown[] | null } | null,
+  message?: string,
+) {
+  if (message && /already registered|already exists/i.test(message)) return true;
+  return Array.isArray(user?.identities) && user.identities.length === 0;
+}
 
 function RegisterContent() {
   const router = useRouter();
@@ -116,13 +125,14 @@ function RegisterContent() {
         data = retry.data;
         error = retry.error;
       }
-      if (error) {
+      const signedUpUser = data.user ?? data.session?.user ?? null;
+      const existingAccount = accountAlreadyExists(signedUpUser, error?.message);
+      if (error && !existingAccount) {
         setSignupError(error.message || "Failed to create account");
         return;
       }
-      const signedUpUser = data.user ?? data.session?.user ?? null;
       let session = data.session;
-      if (!session && signedUpUser) {
+      if (!session && (signedUpUser || existingAccount)) {
         const signedIn = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
@@ -134,13 +144,28 @@ function RegisterContent() {
         const sessionUser = session.user ?? signedUpUser;
         if (sessionUser?.email) setEmail(sessionUser.email);
         setEmailVerified(isEmailVerified(sessionUser));
-      } else if (signedUpUser) {
-        setEmailVerified(false);
-      } else {
-        setSignupError("Failed to create account");
+        setAccountCreated(true);
         return;
       }
-      setAccountCreated(true);
+      // Signup does not send another confirmation when the address is already
+      // registered. Resend does, for an account that was never confirmed.
+      if (existingAccount) {
+        const { error: resendError } = await supabase.auth.resend({
+          type: "signup",
+          email: email.trim(),
+          options: { emailRedirectTo },
+        });
+        if (resendError) {
+          setSignupError(resendError.message);
+          return;
+        }
+      }
+      if (signedUpUser || existingAccount) {
+        setEmailVerified(false);
+        setAccountCreated(true);
+        return;
+      }
+      setSignupError("Failed to create account");
     } catch (err) {
       setSignupError(err instanceof Error ? err.message : "Signup error");
     } finally {
@@ -429,9 +454,10 @@ function RegisterContent() {
         <aside className="pane__aside">
           {awaitingEmail ? (
             <>
-              <h3>Confirm your email</h3>
+              <h3>Need help?</h3>
               <p>
-                The link in that message signs you in and continues to portfolio details. Until then, this account is not signed in.
+                If the confirmation email does not arrive, email{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and we will help you finish signing up.
               </p>
             </>
           ) : !showPortfolio ? (
