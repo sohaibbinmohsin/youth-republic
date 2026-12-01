@@ -26,6 +26,7 @@ export function SensitiveFieldEditor({
   onUpdated,
   required = false,
   validate,
+  verified = false,
 }: {
   fieldName: SensitiveFieldName;
   fieldLabel: string;
@@ -36,6 +37,8 @@ export function SensitiveFieldEditor({
   required?: boolean;
   /** Return an error string to block the save, or null to allow it. */
   validate?: (value: string) => string | null;
+  /** Green Verified pill beside the label, same treatment as name and email. */
+  verified?: boolean;
 }) {
   const [value, setValue] = useState(currentValue);
   const [saving, setSaving] = useState(false);
@@ -69,8 +72,15 @@ export function SensitiveFieldEditor({
   const dirty = value !== currentValue;
 
   return (
-    <div className={`field${error ? " has-error" : ""}`}>
-      <label htmlFor={fieldName}>{fieldLabel}</label>
+    <div className={`field min-w-0${error ? " has-error" : ""}`}>
+      {verified ? (
+        <div className="field-verified-label">
+          <label htmlFor={fieldName}>{fieldLabel}</label>
+          <span className="pill pill--pos text-[0.7rem] py-0.5 px-2">Verified</span>
+        </div>
+      ) : (
+        <label htmlFor={fieldName}>{fieldLabel}</label>
+      )}
       <div className="field-row">
         <input id={fieldName} value={value} onChange={(e) => setValue(e.target.value)} />
         {(dirty || saving || saved) && (

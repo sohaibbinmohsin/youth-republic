@@ -9,9 +9,8 @@ import { RegisterForm } from "@/components/RegisterForm";
 import { SensitiveFieldEditor } from "@/components/SensitiveFieldEditor";
 import { ProfileFieldEditor } from "@/components/ProfileFieldEditor";
 import { CITIES, INSTITUTIONS } from "@/lib/formDatasets";
-import { isValidCnic } from "@/lib/cnicUtils";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
-import { CnicUploadField } from "@/components/CnicUploadField";
+import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
 import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
@@ -1162,47 +1161,14 @@ export default function PortfolioPage() {
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, phone: String(newValue) } : v))}
               />
 
-              <div className="field">
-                <label>Identification type</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={
-                    volunteer.id_doc_type === "passport"
-                      ? "Passport"
-                      : volunteer.id_doc_type === "b_form"
-                      ? "B-Form (Child Registration Certificate)"
-                      : "CNIC (National Identity Card)"
-                  }
-                  className="bg-gray-50 cursor-not-allowed"
-                />
-              </div>
-
-              <SensitiveFieldEditor
-                fieldName="id_doc_number"
-                fieldLabel={
-                  volunteer.id_doc_type === "passport"
-                    ? "Passport number"
-                    : volunteer.id_doc_type === "b_form"
-                    ? "B-Form number"
-                    : "CNIC number"
-                }
-                currentValue={volunteer.id_doc_number ?? ""}
+              <PortfolioIdentityFields
+                idDocType={volunteer.id_doc_type}
+                idDocNumber={volunteer.id_doc_number ?? ""}
                 accessToken={accessToken}
-                required
-                validate={(v) =>
-                  volunteer.id_doc_type === "passport" || isValidCnic(v)
-                    ? null
-                    : "Must be a 13-digit number (XXXXX-XXXXXXX-X)."
+                identityVerified={isVerified}
+                onIdNumberUpdated={(newValue) =>
+                  setVolunteer((v) => (v ? { ...v, id_doc_number: newValue } : v))
                 }
-                onUpdated={(newValue) =>
-                  setVolunteer((v) => (v ? { ...v, id_doc_number: String(newValue) } : v))
-                }
-              />
-
-              {/* Identity document upload sits with the ID number it verifies. */}
-              <CnicUploadField
-                accessToken={accessToken}
                 ownerId={volunteer.id}
                 documentOnFile={identityOnFile}
                 verificationStatus={volunteer.status}

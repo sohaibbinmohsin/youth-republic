@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import PortfolioPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
+import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
 
 vi.mock("@/lib/supabase/browserClient");
 vi.mock("@/lib/edgeFunctions", () => ({
@@ -22,6 +23,8 @@ interface Fixtures {
     identity_rejection_reason?: string | null;
     email?: string;
     phone?: string;
+    id_doc_type?: string | null;
+    id_doc_number?: string | null;
     emergency_contact?: { name: string; phone: string } | null;
   } | null;
   totalVerifiedHours: number;
@@ -117,6 +120,8 @@ function mockSupabase(f: Fixtures, emailConfirmedAt: string | null = null) {
 describe("PortfolioPage", () => {
   beforeEach(() => {
     vi.mocked(getBrowserSupabaseClient).mockReset();
+    vi.mocked(getIdentityDocumentOnFile).mockReset();
+    vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: false, filename: null });
   });
 
   it("[6] shows a profile summary block: name, city, institution, current chapter", async () => {
@@ -409,6 +414,73 @@ describe("PortfolioPage", () => {
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
     expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
     expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
+
+    const identityRow = screen.getByLabelText("Identification type").closest(".identity-pair");
+    expect(identityRow).toHaveClass("grid-2");
+    expect(identityRow).toContainElement(screen.getByLabelText("CNIC number"));
+    expect(screen.getByLabelText(/identity document/i)).toBeInTheDocument();
+  });
+
+  it("hides the identity upload once the document is verified and tags the CNIC field", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "active",
+          id_doc_type: "cnic",
+          id_doc_number: "35202-1234567-1",
+        },
+        totalVerifiedHours: 10,
+      }) as never,
+    );
+    vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: true, filename: "cnic-scan.pdf" });
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    const cnic = await screen.findByLabelText("CNIC number");
+    expect(cnic).toHaveValue("35202-1234567-1");
+    expect(cnic.closest(".field")?.querySelector(".field-verified-label")).toHaveTextContent("Verified");
+    expect(screen.queryByLabelText(/identity document/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/document on file/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/upload your cnic, b-form, or passport/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Identification type")).toHaveValue("CNIC (National Identity Card)");
+  });
+
+  it("keeps the identity upload card while the document is not verified", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "pending_verification",
+          id_doc_type: "cnic",
+          id_doc_number: "35202-1234567-1",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+    vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: true, filename: "cnic-scan.pdf" });
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    expect(await screen.findByLabelText(/identity document/i)).toBeInTheDocument();
+    expect(await screen.findByText("Document on file: cnic-scan.pdf")).toBeInTheDocument();
+    expect(screen.getByText(/upload your cnic, b-form, or passport/i)).toBeInTheDocument();
+    const cnicField = screen.getByLabelText("CNIC number").closest(".field");
+    expect(cnicField?.querySelector(".field-verified-label")).toBeNull();
   });
 
   it("shows a verified email as read-only with no resend", async () => {
