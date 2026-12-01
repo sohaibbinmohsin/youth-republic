@@ -78,6 +78,18 @@ describe("AppShell", () => {
     expect(screen.queryByTestId("mobile-nav")).not.toBeInTheDocument();
   });
 
+  it("opens The Mohsin Project site in a new tab from the footer credit", () => {
+    render(
+      <AppShell>
+        <p>page content</p>
+      </AppShell>,
+    );
+    const credit = screen.getByRole("link", { name: "The Mohsin Project" });
+    expect(credit).toHaveAttribute("href", "https://themohsinproject.org");
+    expect(credit).toHaveAttribute("target", "_blank");
+    expect(credit).toHaveClass("mohsin-credit");
+  });
+
   it("renders a Support link that opens the visitor's mail client", () => {
     render(
       <AppShell>
