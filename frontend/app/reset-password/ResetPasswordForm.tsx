@@ -7,6 +7,7 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { validatePassword } from "@/lib/passwordUtils";
 import { clearReturnUrl, getEffectiveReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
 import { usePasswordResetLock } from "@/components/PasswordResetLock";
+import { clearRecoveryPendingCookie, markRecoveryPendingCookie } from "@/lib/recoveryGate";
 
 type Mode = "checking" | "form" | "expired" | "needs-link" | "success";
 
@@ -40,15 +41,17 @@ export default function ResetPasswordForm() {
       if (!active) return;
       const nextEmail = session?.user?.email?.trim() ?? "";
       if (nextEmail) setAccountEmail(nextEmail);
-      if (fromRecoveryEvent && session?.user) {
-        setMode("form");
-        return;
-      }
       if (linkFailed) {
         setMode("expired");
         return;
       }
+      if (fromRecoveryEvent && session?.user) {
+        markRecoveryPendingCookie();
+        setMode("form");
+        return;
+      }
       if (recoveryRequested && session?.user) {
+        markRecoveryPendingCookie();
         setMode("form");
         return;
       }
@@ -77,6 +80,13 @@ export default function ResetPasswordForm() {
     };
   }, [linkFailed, recoveryRequested]);
 
+  useEffect(() => {
+    if (!linkFailed) return;
+    clearRecoveryPendingCookie();
+    const supabase = getBrowserSupabaseClient();
+    void supabase.auth.signOut({ scope: "local" });
+  }, [linkFailed]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -93,12 +103,17 @@ export default function ResetPasswordForm() {
 
     setLoading(true);
     try {
-      const supabase = getBrowserSupabaseClient();
-      const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
-      if (updateError) {
-        setError(updateError.message || "Failed to update password. Please try again.");
+      const response = await fetch("/auth/recovery-complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: newPassword }),
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(typeof body.error === "string" ? body.error : "Failed to update password. Please try again.");
         return;
       }
+      clearRecoveryPendingCookie();
       setMode("success");
     } catch (err) {
       setError(err instanceof Error ? err.message : "An unexpected error occurred.");

@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import ResetPasswordPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { clearReturnUrl, recordReturnUrl } from "@/lib/returnUrl";
@@ -17,6 +17,7 @@ vi.mock("next/navigation", () => ({
 describe("ResetPasswordPage", () => {
   const getSession = vi.fn();
   const updateUser = vi.fn();
+  const signOut = vi.fn();
   const unsubscribe = vi.fn();
 
   beforeEach(() => {
@@ -24,20 +25,27 @@ describe("ResetPasswordPage", () => {
     authStateHandler = null;
     getSession.mockReset();
     updateUser.mockReset();
+    signOut.mockReset();
     unsubscribe.mockReset();
     clearReturnUrl();
     getSession.mockResolvedValue({ data: { session: null } });
     updateUser.mockResolvedValue({ error: null });
+    signOut.mockResolvedValue({ error: null });
     vi.mocked(getBrowserSupabaseClient).mockReturnValue({
       auth: {
         getSession,
         updateUser,
+        signOut,
         onAuthStateChange: (handler: typeof authStateHandler) => {
           authStateHandler = handler;
           return { data: { subscription: { unsubscribe } } };
         },
       },
     } as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("asks for the email link when the page is opened directly", async () => {
@@ -53,6 +61,26 @@ describe("ResetPasswordPage", () => {
     expect(await screen.findByText(/invalid or has expired/i)).toBeInTheDocument();
     expect(screen.queryByLabelText(/^new password/i)).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Request a new link" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    });
+  });
+
+  it("does not keep an existing session when the reset link is expired", async () => {
+    mockSearchParams = new URLSearchParams("error=invalid");
+    getSession.mockResolvedValue({
+      data: { session: { user: { id: "user-1", email: "person@example.com" } } },
+    });
+    render(<ResetPasswordPage />);
+    expect(await screen.findByText(/invalid or has expired/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^new password/i)).not.toBeInTheDocument();
+    await act(async () => {
+      authStateHandler?.("PASSWORD_RECOVERY", { user: { id: "user-1" } });
+    });
+    expect(screen.queryByLabelText(/^new password/i)).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(signOut).toHaveBeenCalledWith({ scope: "local" });
+    });
   });
 
   it("shows the new-password form for a recovery session", async () => {
@@ -121,11 +149,20 @@ describe("ResetPasswordPage", () => {
 
     await user.type(await screen.findByLabelText(/^new password/i), "NewPassword123!");
     await user.type(screen.getByLabelText(/^confirm new password/i), "NewPassword123!");
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
     await user.click(screen.getByRole("button", { name: "Set new password" }));
 
     await waitFor(() => {
-      expect(updateUser).toHaveBeenCalledWith({ password: "NewPassword123!" });
+      expect(fetchMock).toHaveBeenCalledWith("/auth/recovery-complete", expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ password: "NewPassword123!" }),
+      }));
     });
+    expect(updateUser).not.toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: "Password updated" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/opportunities/opp-1");
   });
@@ -135,7 +172,11 @@ describe("ResetPasswordPage", () => {
     getSession.mockResolvedValue({
       data: { session: { user: { id: "user-1" } } },
     });
-    updateUser.mockResolvedValue({ error: { message: "Password should be different from the old password." } });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: false,
+      json: async () => ({ error: "Password should be different from the old password." }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
     const user = userEvent.setup();
     render(<ResetPasswordPage />);
 
@@ -144,5 +185,6 @@ describe("ResetPasswordPage", () => {
     await user.click(screen.getByRole("button", { name: "Set new password" }));
 
     expect(await screen.findByText(/different from the old password/i)).toBeInTheDocument();
+    expect(updateUser).not.toHaveBeenCalled();
   });
 });

@@ -1,10 +1,21 @@
+import { cookies } from "next/headers";
 import { getServerSupabaseClient } from "@/lib/supabase/serverClient";
 import { NextResponse } from "next/server";
+import { RECOVERY_PENDING_COOKIE, recoveryPendingClearOptions } from "@/lib/recoveryGate";
 
-export async function GET(request: Request) {
+async function endSession() {
   try {
     const supabase = await getServerSupabaseClient();
     await supabase.auth.signOut();
+  } finally {
+    const cookieStore = await cookies();
+    cookieStore.set(RECOVERY_PENDING_COOKIE, "", recoveryPendingClearOptions());
+  }
+}
+
+export async function GET(request: Request) {
+  try {
+    await endSession();
   } catch {
     // ignore
   }
@@ -14,8 +25,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const supabase = await getServerSupabaseClient();
-    await supabase.auth.signOut();
+    await endSession();
   } catch {
     // ignore
   }
