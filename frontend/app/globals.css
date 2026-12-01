@@ -208,6 +208,15 @@ input[type="checkbox"]:checked::after {
 .site-footer h4 { font: 700 0.75rem/1 "Oswald", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7) !important; margin-bottom: 0.75rem; }
 .site-footer a { color: rgba(255, 255, 255, 0.9) !important; text-decoration: none !important; transition: color 0.15s ease; display: inline-block; }
 .site-footer a:hover { color: #ffffff !important; text-decoration: underline !important; }
+.site-footer a.mohsin-credit,
+.site-footer a.mohsin-credit:hover {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: #ffffff !important;
+  text-decoration: none !important;
+}
 .site-footer p { color: rgba(255, 255, 255, 0.85) !important; }
 
 /* ---------- HUB list + filters ---------- */

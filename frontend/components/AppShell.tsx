@@ -369,14 +369,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               <p className="text-xs text-white/85 max-w-[380px] leading-relaxed">
                 One profile. Every organization. Pakistan’s unified volunteer network, powered by{" "}
-                <span className="inline-flex items-center gap-1 font-semibold text-white">
+                <a
+                  href="https://themohsinproject.org"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mohsin-credit"
+                >
                   <strong>The Mohsin Project</strong>
                   <img
                     src="/assets/mohsin-project-white-bird.png"
-                    alt="The Mohsin Project logo"
+                    alt=""
                     style={{ height: "18px", width: "auto", display: "inline-block", verticalAlign: "middle" }}
                   />
-                </span>
+                </a>
               </p>
             </div>
 
