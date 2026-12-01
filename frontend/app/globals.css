@@ -104,6 +104,9 @@ input[type="checkbox"]:checked::after {
 .btn--ghost:disabled:hover { border-color: var(--line); }
 .btn--sm { padding: .5rem .8rem; font-size: .85rem; }
 .btn--block { width: 100%; }
+@media (max-width: 879px) {
+  .btn--block-mobile { width: 100%; }
+}
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
 
 /* ---------- CHROME ---------- */

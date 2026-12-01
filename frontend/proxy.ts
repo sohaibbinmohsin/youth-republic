@@ -6,7 +6,6 @@ import {
   expiredAuthRedirect,
   isExpiredAuthCallback,
   recoveryPendingClearOptions,
-  recoveryPendingRedirect,
 } from "@/lib/recoveryGate";
 
 const DEFAULT_SUPABASE_URL = "https://kbotpktgojpvkotigrjh.supabase.co";
@@ -60,13 +59,6 @@ export async function proxy(request: NextRequest) {
   const pending = request.cookies.getAll().some((cookie) => cookie.name === RECOVERY_PENDING_COOKIE && cookie.value === "1");
   if (pending && !user) {
     clearRecoveryCookie(response);
-  } else if (pending && user) {
-    const gate = recoveryPendingRedirect(pathname, true);
-    if (gate) {
-      const redirect = NextResponse.redirect(new URL(gate, request.url));
-      pendingCookies.forEach(({ name, value, options }) => redirect.cookies.set(name, value, options));
-      return redirect;
-    }
   }
 
   const redirectTo = computeMiddlewareRedirect({

@@ -363,12 +363,18 @@ describe("AppShell", () => {
       </AppShell>,
     );
 
+    const user = userEvent.setup();
     expect(screen.getByText("reset form")).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Youth Republic" })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole("button", { name: "User menu" })).not.toBeInTheDocument();
     });
-    expect(screen.queryByRole("link", { name: "Youth Republic home" })).not.toBeInTheDocument();
+    const home = screen.getByRole("link", { name: "Youth Republic home" });
+    expect(home).toHaveAttribute("href", "/");
+    await user.click(home);
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalled();
+    });
     expect(screen.queryByRole("link", { name: "My Portfolio" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Change password" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Opportunities" })).not.toBeInTheDocument();

@@ -95,6 +95,10 @@ describe("ResetPasswordPage", () => {
     expect(screen.getByLabelText(/^new password/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^confirm new password/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Set new password" })).toBeInTheDocument();
+    expect(screen.getByText(/at least 8 characters long/i)).toBeInTheDocument();
+    expect(screen.getByText(/uppercase and lowercase letters/i)).toBeInTheDocument();
+    expect(screen.getByText(/at least one number/i)).toBeInTheDocument();
+    expect(screen.getByText(/passwords match/i)).toBeInTheDocument();
   });
 
   it("shows the form when a PASSWORD_RECOVERY event arrives", async () => {
@@ -164,7 +168,30 @@ describe("ResetPasswordPage", () => {
     });
     expect(updateUser).not.toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: "Password updated" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Continue" })).toHaveAttribute("href", "/opportunities/opp-1");
+    const continueLink = screen.getByRole("link", { name: "Continue" });
+    expect(continueLink).toHaveAttribute("href", "/opportunities/opp-1");
+    expect(continueLink).toHaveClass("btn--block-mobile");
+  });
+
+  it("does not send Continue back to the reset page", async () => {
+    recordReturnUrl("/reset-password?recovery=1");
+    mockSearchParams = new URLSearchParams("recovery=1");
+    getSession.mockResolvedValue({
+      data: { session: { user: { id: "user-1" } } },
+    });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<ResetPasswordPage />);
+
+    await user.type(await screen.findByLabelText(/^new password/i), "NewPassword123!");
+    await user.type(screen.getByLabelText(/^confirm new password/i), "NewPassword123!");
+    await user.click(screen.getByRole("button", { name: "Set new password" }));
+
+    expect(await screen.findByRole("link", { name: "Continue" })).toHaveAttribute("href", "/portfolio");
   });
 
   it("shows the server error when the password update fails", async () => {

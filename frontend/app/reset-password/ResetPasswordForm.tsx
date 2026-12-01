@@ -11,6 +11,33 @@ import { clearRecoveryPendingCookie, markRecoveryPendingCookie } from "@/lib/rec
 
 type Mode = "checking" | "form" | "expired" | "needs-link" | "success";
 
+function PasswordChecklist({ password, confirmPassword }: { password: string; confirmPassword: string }) {
+  const rules = validatePassword(password);
+  const matches = password.length > 0 && password === confirmPassword;
+  const items = [
+    { ok: rules.hasMinLength, label: "At least 8 characters long" },
+    { ok: rules.hasLowercase && rules.hasUppercase, label: "Uppercase and lowercase letters" },
+    { ok: rules.hasDigit, label: "At least one number" },
+    { ok: matches, label: "Passwords match" },
+  ];
+
+  return (
+    <ul className="mb-5 space-y-1.5 text-xs text-[#6B6B66]" aria-label="Password requirements">
+      {items.map((item) => (
+        <li
+          key={item.label}
+          style={{
+            color: item.ok ? "var(--st-pos-fg, #3B6D11)" : "inherit",
+            fontWeight: item.ok ? 600 : 400,
+          }}
+        >
+          {item.ok ? "✓" : "•"} {item.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function ResetPasswordForm() {
   const searchParams = useSearchParams();
   const recoveryRequested = searchParams.get("recovery") === "1";
@@ -147,7 +174,7 @@ export default function ResetPasswordForm() {
 
           {mode === "success" ? (
             <div className="form-narrow">
-              <Link href={continueHref} className="btn btn--primary" onClick={() => clearReturnUrl()}>
+              <Link href={continueHref} className="btn btn--primary btn--block-mobile" onClick={() => clearReturnUrl()}>
                 Continue
               </Link>
             </div>
@@ -195,7 +222,6 @@ export default function ResetPasswordForm() {
                     {showNewPassword ? "Hide" : "Show"}
                   </button>
                 </div>
-                <p className="hint">Min 8 characters with uppercase, lowercase, and number.</p>
               </div>
 
               <div className="field">
@@ -222,6 +248,8 @@ export default function ResetPasswordForm() {
                   </button>
                 </div>
               </div>
+
+              <PasswordChecklist password={newPassword} confirmPassword={confirmPassword} />
 
               <button type="submit" disabled={loading} className="btn btn--primary btn--block">
                 {loading ? "Updating password..." : "Set new password"}
