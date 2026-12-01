@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { computeMiddlewareRedirect } from "./middlewareRedirect";
+import { computeMiddlewareRedirect, recoveryArrivalRedirect } from "./middlewareRedirect";
 
 describe("computeMiddlewareRedirect", () => {
   it("redirects authenticated users from /login to /portfolio when no redirectToParam is given", () => {
@@ -81,6 +81,18 @@ describe("computeMiddlewareRedirect", () => {
     expect(computeMiddlewareRedirect({ pathname: "/", isAuthenticated: false })).toBeNull();
     expect(computeMiddlewareRedirect({ pathname: "/opportunities", isAuthenticated: false })).toBeNull();
     expect(computeMiddlewareRedirect({ pathname: "/opportunities/123", isAuthenticated: false })).toBeNull();
+  });
+
+  it("sends a recovery link that landed on the home page to the confirm route", () => {
+    expect(
+      recoveryArrivalRedirect("/", "?token_hash=abc&type=recovery"),
+    ).toBe("/auth/confirm?token_hash=abc&type=recovery&next=%2Freset-password");
+  });
+
+  it("leaves the confirm and reset routes alone", () => {
+    expect(recoveryArrivalRedirect("/auth/confirm", "?token_hash=abc&type=recovery")).toBeNull();
+    expect(recoveryArrivalRedirect("/reset-password", "?recovery=1")).toBeNull();
+    expect(recoveryArrivalRedirect("/", "")).toBeNull();
   });
 
   it("allows authenticated users on public browsing pages", () => {
