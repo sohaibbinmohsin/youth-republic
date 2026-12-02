@@ -7,6 +7,8 @@ on:
     paths:
       - 'backend/supabase/migrations/**'
       - 'backend/supabase/functions/**'
+      - 'backend/supabase/config.toml'
+      - 'backend/supabase/templates/**'
       - '.github/workflows/supabase-migrations.yml'
   pull_request:
     branches:
@@ -14,6 +16,8 @@ on:
     paths:
       - 'backend/supabase/migrations/**'
       - 'backend/supabase/functions/**'
+      - 'backend/supabase/config.toml'
+      - 'backend/supabase/templates/**'
       - '.github/workflows/supabase-migrations.yml'
   workflow_dispatch:
     inputs:
@@ -155,9 +159,14 @@ jobs:
               continue
             fi
             echo "Deploying ${name}"
+            # Every Edge Function enforces its own auth in-handler (either custom
+            # STAFF_JWT_SECRET tokens from ZahraOS or Youth Republic volunteer auth).
+            # Deploying without --no-verify-jwt resets gateway verify_jwt=true and
+            # breaks custom staff tokens on upload-public-asset and staff endpoints.
             supabase functions deploy "$name" \
               --workdir backend \
               --import-map backend/supabase/deno.jsonc \
+              --no-verify-jwt \
               --yes \
               --remote="$SUPABASE_PROJECT_REF"
             deployed=$((deployed + 1))
