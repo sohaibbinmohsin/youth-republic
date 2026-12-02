@@ -174,6 +174,15 @@ describe("updateProfileField", () => {
     const result = await updateProfileField({ fieldName: "institution", newValue: "IBA" }, "session-token");
     expect(result.volunteerId).toBe("vol-1");
   });
+
+  it("posts a degree program update", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+      new Response(JSON.stringify({ volunteerId: "vol-1" }), { status: 200 }),
+    );
+    await updateProfileField({ fieldName: "degree_program", newValue: "BS Computer Science" }, "session-token");
+    const [, init] = lastCall();
+    expect(JSON.parse(init.body)).toEqual({ fieldName: "degree_program", newValue: "BS Computer Science" });
+  });
 });
 
 describe("requestAttachmentUpload", () => {

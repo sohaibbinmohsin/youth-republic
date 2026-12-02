@@ -38,7 +38,7 @@ export function SensitiveFieldEditor({
   required?: boolean;
   /** Return an error string to block the save, or null to allow it. */
   validate?: (value: string) => string | null;
-  /** Green Verified pill beside the label, same treatment as name and email. */
+  /** Green Verified pill beside the label. The value is read-only, same as name and email. */
   verified?: boolean;
   /** Short note under an editable field. Hidden once the field is verified. */
   hint?: string;
@@ -49,6 +49,7 @@ export function SensitiveFieldEditor({
   const [error, setError] = useState<string | null>(null);
 
   async function handleSave() {
+    if (verified) return;
     if (required && !value.trim()) {
       setError(`${fieldLabel} is required.`);
       return;
@@ -84,15 +85,24 @@ export function SensitiveFieldEditor({
       ) : (
         <label htmlFor={fieldName}>{fieldLabel}</label>
       )}
-      <div className="field-row">
-        <input id={fieldName} value={value} onChange={(e) => setValue(e.target.value)} />
-        {(dirty || saving || saved) && (
-          <div className="field-actions">
-            <FieldRevertButton onClick={() => { setValue(currentValue); setError(null); }} disabled={saving} />
-            <FieldSaveButton saving={saving} saved={saved} onClick={handleSave} />
-          </div>
-        )}
-      </div>
+      {verified ? (
+        <input
+          id={fieldName}
+          value={currentValue}
+          readOnly
+          className="bg-gray-50 cursor-not-allowed"
+        />
+      ) : (
+        <div className="field-row">
+          <input id={fieldName} value={value} onChange={(e) => setValue(e.target.value)} />
+          {(dirty || saving || saved) && (
+            <div className="field-actions">
+              <FieldRevertButton onClick={() => { setValue(currentValue); setError(null); }} disabled={saving} />
+              <FieldSaveButton saving={saving} saved={saved} onClick={handleSave} />
+            </div>
+          )}
+        </div>
+      )}
       {!verified && hint ? <p className="hint">{hint}</p> : null}
       {error && <p className="field-error-text">{formatErrorMessage(error)}</p>}
     </div>

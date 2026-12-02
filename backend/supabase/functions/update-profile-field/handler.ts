@@ -1,6 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-export type ProfileFieldName = "city" | "institution" | "graduation_year" | "availability" | "skills" | "interests" | "profile_picture_url";
+export type ProfileFieldName = "city" | "institution" | "degree_program" | "graduation_year" | "availability" | "skills" | "interests" | "profile_picture_url";
 
 export interface UpdateProfileFieldInput {
   fieldName: ProfileFieldName;
@@ -18,6 +18,7 @@ export interface UpdateProfileFieldResult {
 const ALLOWED_FIELDS: readonly ProfileFieldName[] = [
   "city",
   "institution",
+  "degree_program",
   "graduation_year",
   "availability",
   "skills",
