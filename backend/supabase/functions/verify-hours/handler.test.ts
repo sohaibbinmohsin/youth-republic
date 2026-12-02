@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { verifyHours } from "./handler.ts";
 import type { StaffClaims } from "../_shared/verifyStaffToken.ts";
 import type { EmailClient } from "../_shared/sendEmail.ts";
+import { signHoursApprovalGrant } from "../_shared/hoursApprovalGrant.ts";
 
 class FakeEmailClient implements EmailClient {
   sent: Array<{ to: string; subject: string; html: string }> = [];
@@ -59,6 +60,16 @@ async function makeActivityHours(supabase: ReturnType<typeof testClient>, volunt
   return { activityHoursId: hours!.id as string, orgId };
 }
 
+async function verifyWithGrant(
+  supabase: ReturnType<typeof testClient>,
+  claims: StaffClaims,
+  input: { activityHoursId: string; decision: "verified" | "rejected"; hoursVerified?: number; rejectionReason?: string },
+  emailClient: EmailClient,
+) {
+  const approvalGrant = await signHoursApprovalGrant(input.activityHoursId, claims.staffId);
+  return verifyHours(supabase, claims, { ...input, approvalGrant }, emailClient);
+}
+
 const staffClaims = (orgId: string, staffId = crypto.randomUUID()): StaffClaims => ({
   actorType: "staff",
   staffId,
@@ -81,7 +92,7 @@ Deno.test("verifyHours verifying sets hours_verified and status", async () => {
   const supabase = testClient();
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
 
-  await verifyHours(supabase, staffClaims(orgId), {
+  await verifyWithGrant(supabase, staffClaims(orgId), {
     activityHoursId, decision: "verified", hoursVerified: 5,
   }, new FakeEmailClient());
 
@@ -94,7 +105,7 @@ Deno.test("verifyHours rejecting retains the row with a reason", async () => {
   const supabase = testClient();
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
 
-  await verifyHours(supabase, staffClaims(orgId), {
+  await verifyWithGrant(supabase, staffClaims(orgId), {
     activityHoursId, decision: "rejected", rejectionReason: "No proof of attendance",
   }, new FakeEmailClient());
 
@@ -108,7 +119,7 @@ Deno.test("verifyHours sets verified_by and admin_action_log.staff_id from the c
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
   const realStaffId = crypto.randomUUID();
 
-  await verifyHours(supabase, staffClaims(orgId, realStaffId), {
+  await verifyWithGrant(supabase, staffClaims(orgId, realStaffId), {
     activityHoursId, decision: "verified", hoursVerified: 5,
   }, new FakeEmailClient());
 
@@ -128,7 +139,7 @@ Deno.test("verifyHours logs hours_verified with metadata.hours when hoursVerifie
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
   const realStaffId = crypto.randomUUID();
 
-  await verifyHours(supabase, staffClaims(orgId, realStaffId), {
+  await verifyWithGrant(supabase, staffClaims(orgId, realStaffId), {
     activityHoursId, decision: "verified", hoursVerified: 5,
   }, new FakeEmailClient());
 
@@ -150,7 +161,7 @@ Deno.test("verifyHours logs hours_adjusted with metadata.submitted/verified when
   const supabase = testClient();
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
 
-  await verifyHours(supabase, staffClaims(orgId), {
+  await verifyWithGrant(supabase, staffClaims(orgId), {
     activityHoursId, decision: "verified", hoursVerified: 3,
   }, new FakeEmailClient());
 
@@ -167,7 +178,7 @@ Deno.test("verifyHours logs hours_rejected with metadata.reason on a rejection",
   const supabase = testClient();
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
 
-  await verifyHours(supabase, staffClaims(orgId), {
+  await verifyWithGrant(supabase, staffClaims(orgId), {
     activityHoursId, decision: "rejected", rejectionReason: "No proof of attendance",
   }, new FakeEmailClient());
 
@@ -185,7 +196,7 @@ Deno.test("verifyHours sends a status-change email to the volunteer", async () =
   const { activityHoursId, orgId } = await makeActivityHours(supabase);
   const emailClient = new FakeEmailClient();
 
-  await verifyHours(supabase, staffClaims(orgId), {
+  await verifyWithGrant(supabase, staffClaims(orgId), {
     activityHoursId, decision: "verified", hoursVerified: 5,
   }, emailClient);
 
@@ -199,7 +210,7 @@ Deno.test("verifyHours escapes a volunteer's full_name before interpolating it i
   });
   const emailClient = new FakeEmailClient();
 
-  await verifyHours(supabase, staffClaims(orgId), {
+  await verifyWithGrant(supabase, staffClaims(orgId), {
     activityHoursId, decision: "verified", hoursVerified: 5,
   }, emailClient);
 
@@ -218,7 +229,7 @@ Deno.test("verifyHours completes successfully when the email send throws — the
 
   // Must not throw: by the time the send is attempted, the verification status
   // and admin_action_log entry have already committed.
-  await verifyHours(supabase, staffClaims(orgId, realStaffId), {
+  await verifyWithGrant(supabase, staffClaims(orgId, realStaffId), {
     activityHoursId, decision: "verified", hoursVerified: 5,
   }, emailClient);
 
@@ -268,16 +279,40 @@ Deno.test("verifyHours: a chapter-scoped hours:update only verifies its own chap
   const c = await mk(null);
   const claimsFor = (orgId: string) => scopedClaims(orgId, "hours:update", { "hours:update": [lums] });
 
-  await verifyHours(supabase, claimsFor(a.orgId), { activityHoursId: a.activityHoursId, decision: "verified", hoursVerified: 5 }, new FakeEmailClient());
+  await verifyWithGrant(supabase, claimsFor(a.orgId), { activityHoursId: a.activityHoursId, decision: "verified", hoursVerified: 5 }, new FakeEmailClient());
   const { data: verified } = await supabase.from("activity_hours").select("verification_status").eq("id", a.activityHoursId).single();
   assertEquals(verified!.verification_status, "verified");
 
   await assertRejects(
-    () => verifyHours(supabase, claimsFor(b.orgId), { activityHoursId: b.activityHoursId, decision: "verified", hoursVerified: 5 }, new FakeEmailClient()),
+    () => verifyWithGrant(supabase, claimsFor(b.orgId), { activityHoursId: b.activityHoursId, decision: "verified", hoursVerified: 5 }, new FakeEmailClient()),
     Error, "forbidden",
   );
   await assertRejects(
-    () => verifyHours(supabase, claimsFor(c.orgId), { activityHoursId: c.activityHoursId, decision: "verified", hoursVerified: 5 }, new FakeEmailClient()),
+    () => verifyWithGrant(supabase, claimsFor(c.orgId), { activityHoursId: c.activityHoursId, decision: "verified", hoursVerified: 5 }, new FakeEmailClient()),
+    Error, "forbidden",
+  );
+});
+
+Deno.test("verifyHours rejects an in-scope caller who has no approval grant", async () => {
+  const supabase = testClient();
+  const { activityHoursId, orgId } = await makeActivityHours(supabase);
+  await assertRejects(
+    () => verifyHours(supabase, staffClaims(orgId), {
+      activityHoursId, decision: "verified", hoursVerified: 5,
+    }, new FakeEmailClient()),
+    Error, "forbidden",
+  );
+});
+
+Deno.test("verifyHours rejects a grant minted for a different hours row", async () => {
+  const supabase = testClient();
+  const { activityHoursId, orgId } = await makeActivityHours(supabase);
+  const claims = staffClaims(orgId);
+  const approvalGrant = await signHoursApprovalGrant("00000000-0000-0000-0000-000000000000", claims.staffId);
+  await assertRejects(
+    () => verifyHours(supabase, claims, {
+      activityHoursId, decision: "verified", hoursVerified: 5, approvalGrant,
+    }, new FakeEmailClient()),
     Error, "forbidden",
   );
 });
