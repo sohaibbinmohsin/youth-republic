@@ -37,6 +37,8 @@ async function fillMandatory(user: ReturnType<typeof userEvent.setup>, dob = "19
   await user.type(screen.getByLabelText("Country"), "Pakistan");
   await user.type(screen.getByLabelText("Institution"), "LUMS");
   await user.type(screen.getByLabelText("Degree program"), "BSc CS");
+  await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
+  await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
 }
 
 describe("§5A Registration — mandatory identity, contact & matching fields", () => {
@@ -151,7 +153,7 @@ describe("§5A Registration — unique, human-readable Volunteer ID", () => {
     expect(screen.queryByText("YR-2026-00142")).not.toBeInTheDocument();
     expect(screen.queryByText(/your Volunteer ID/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Full name")).toHaveValue("Aisha Khan");
-    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("Sara Khan");
   });
 });
 

@@ -236,6 +236,47 @@ describe("ApplyForm (dynamic)", () => {
     expect(screen.getByLabelText("Degree program *")).toBeInTheDocument();
     expect(screen.getByLabelText(/CNIC number/i)).toBeInTheDocument();
     expect(screen.getAllByText("Must match your official document.")).toHaveLength(3);
+
+    const card = screen.getByRole("heading", { name: "Your Profile Details" }).closest(".rounded-xl");
+    const emergencyName = screen.getByLabelText("Emergency contact name *");
+    const emergencyPhone = screen.getByLabelText("Emergency contact phone *");
+    expect(card).toContainElement(emergencyName);
+    expect(card).toContainElement(emergencyPhone);
+    const degree = screen.getByLabelText("Degree program *");
+    expect(degree.compareDocumentPosition(emergencyName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const documentType = screen.getByLabelText("Document type *");
+    expect(emergencyName.compareDocumentPosition(documentType) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("An emergency contact is required before you can submit.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/next of kin/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps emergency contact inside the profile card and above guardian information", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{
+          fullName: "Bilal Ahmed",
+          email: "bilal@example.com",
+          hasPendingDetails: true,
+        }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Date of birth *"), "2015-01-01");
+
+    const card = screen.getByRole("heading", { name: "Your Profile Details" }).closest(".rounded-xl");
+    const emergencyName = screen.getByLabelText("Emergency contact name *");
+    const guardian = screen.getByRole("heading", { name: /Guardian Information/ });
+    const guardianCard = guardian.closest(".guardian-card");
+
+    expect(card).toContainElement(emergencyName);
+    expect(guardianCard).not.toContainElement(emergencyName);
+    expect(emergencyName.compareDocumentPosition(guardian) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("An emergency contact is required before you can submit.")).not.toBeInTheDocument();
   });
 
   it("saves draft to cloud and shows confirmation notice when clicking Save draft", async () => {

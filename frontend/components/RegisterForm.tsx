@@ -159,6 +159,8 @@ export function RegisterForm({
 
     checkRequired("fullName", "Full name");
     checkRequired("phone", "Phone");
+    checkRequired("emergencyContactName", "Emergency contact name");
+    checkRequired("emergencyContactPhone", "Emergency contact phone");
     checkRequired("dob", "Date of birth");
     checkRequired("gender", "Gender");
     checkRequired("institution", "Institution");
@@ -302,9 +304,7 @@ export function RegisterForm({
         idDocType: (form.idDocType as "cnic" | "b_form" | "passport") || (minor ? "b_form" : "cnic"),
         idDocNumber: form.idDocNumber.trim() || undefined,
         idDocAttachmentId: resolvedAttachmentId,
-        ...(emergencyName || emergencyPhone
-          ? { emergencyContact: { name: emergencyName, phone: emergencyPhone } }
-          : {}),
+        emergencyContact: { name: emergencyName, phone: emergencyPhone },
         ...(showGuardianFields ? guardian : {}),
       };
 
@@ -376,7 +376,7 @@ export function RegisterForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} noValidate className="profile-details-form">
       {validationError && (
         <div
           className="notice"
@@ -535,24 +535,34 @@ export function RegisterForm({
       </div>
 
       <div className="grid-2">
-        <div className="field">
+        <div className={`field ${fieldErrors.emergencyContactName ? "has-error" : ""}`}>
           <label htmlFor="emergencyContactName">Emergency contact name</label>
           <input
             id="emergencyContactName"
+            required
             value={form.emergencyContactName}
             onChange={(e) => updateField("emergencyContactName", e.target.value)}
-            placeholder="Next of kin"
+            placeholder="Contact name"
+            className={fieldErrors.emergencyContactName ? "input-error" : ""}
           />
+          {fieldErrors.emergencyContactName && (
+            <p className="field__error" role="alert">{fieldErrors.emergencyContactName}</p>
+          )}
         </div>
-        <div className="field">
+        <div className={`field ${fieldErrors.emergencyContactPhone ? "has-error" : ""}`}>
           <label htmlFor="emergencyContactPhone">Emergency contact phone</label>
           <input
             id="emergencyContactPhone"
             inputMode="tel"
+            required
             value={form.emergencyContactPhone}
             onChange={(e) => updateField("emergencyContactPhone", formatPhoneNumber(e.target.value))}
             placeholder="0300 1234567"
+            className={fieldErrors.emergencyContactPhone ? "input-error" : ""}
           />
+          {fieldErrors.emergencyContactPhone && (
+            <p className="field__error" role="alert">{fieldErrors.emergencyContactPhone}</p>
+          )}
         </div>
       </div>
 

@@ -15,6 +15,8 @@ async function fillBaseFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Institution"), "Test University");
   await user.type(screen.getByLabelText("Degree program"), "BSCS");
   await user.selectOptions(screen.getByLabelText("Gender"), "female");
+  await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
+  await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
 }
 
 describe("RegisterForm", () => {
@@ -59,7 +61,12 @@ describe("RegisterForm", () => {
 
     await waitFor(() => {
       expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
-        expect.objectContaining({ fullName: "Test Volunteer", email: "test@example.com", dob: "1999-01-01" }),
+        expect.objectContaining({
+          fullName: "Test Volunteer",
+          email: "test@example.com",
+          dob: "1999-01-01",
+          emergencyContact: { name: "Sara Khan", phone: "0300 7654321" },
+        }),
         accessToken,
       );
     });
@@ -105,6 +112,11 @@ describe("RegisterForm", () => {
 
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact name")).toBeRequired();
+    expect(screen.getByLabelText("Emergency contact phone")).toBeRequired();
+    expect(screen.getByLabelText("Full name")).toBeRequired();
+    expect(screen.queryByText(/next of kin/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("An emergency contact is required before you can submit.")).not.toBeInTheDocument();
   });
 
   it("sends the emergency contact with the profile when it is filled in", async () => {
@@ -114,8 +126,6 @@ describe("RegisterForm", () => {
 
     await fillBaseFields(user);
     await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
-    await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
-    await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     await waitFor(() => {
@@ -144,7 +154,7 @@ describe("RegisterForm", () => {
     expect(screen.queryByText("YR-2026-000001")).not.toBeInTheDocument();
     expect(screen.queryByText(/your Volunteer ID/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Full name")).toHaveValue("Test Volunteer");
-    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("Sara Khan");
   });
 
   it("blocks submit and shows which fields are missing when mandatory fields are left blank", async () => {
@@ -155,6 +165,23 @@ describe("RegisterForm", () => {
 
     expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
     expect(screen.getByText(/please fill in.*full name/i)).toBeInTheDocument();
+    expect(screen.getByText("Full name is required")).toBeInTheDocument();
+    expect(screen.getByText("Emergency contact name is required")).toBeInTheDocument();
+    expect(screen.getByText("Emergency contact phone is required")).toBeInTheDocument();
+    expect(screen.getByText("City is required")).toBeInTheDocument();
+    expect(screen.getByText("Date of birth is required")).toBeInTheDocument();
+  });
+
+  it("shows a required error when a prefilled name is cleared", async () => {
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" initialFullName="Ayesha Khan" />);
+
+    await user.clear(screen.getByLabelText("Full name"));
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+    expect(screen.getByText("Full name is required")).toBeInTheDocument();
+    expect(screen.getByLabelText("Full name").closest(".field")).toHaveClass("has-error");
   });
 
   it("formats 0-prefixed and +-prefixed phone numbers automatically as the user types", async () => {
