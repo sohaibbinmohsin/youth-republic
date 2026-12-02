@@ -439,3 +439,82 @@ verify_jwt = false
 [functions.list-opportunities]
 verify_jwt = false
 
+# Staff and multi-auth Edge Functions authenticate with custom STAFF_JWT_SECRET
+# JWTs minted by ZahraOS (or volunteer auth checked in-handler). Keep gateway
+# verify_jwt disabled so `supabase functions deploy` does not reject them.
+[functions.bulk-assign-hours]
+verify_jwt = false
+
+[functions.create-opportunity]
+verify_jwt = false
+
+[functions.decide-application]
+verify_jwt = false
+
+[functions.enroll-participant]
+verify_jwt = false
+
+[functions.export-csv]
+verify_jwt = false
+
+[functions.finalize-attachment]
+verify_jwt = false
+
+[functions.get-attachment]
+verify_jwt = false
+
+[functions.get-kpi-summary]
+verify_jwt = false
+
+[functions.get-module-catalog]
+verify_jwt = false
+
+[functions.get-volunteer-detail]
+verify_jwt = false
+
+[functions.list-activity-hours]
+verify_jwt = false
+
+[functions.list-applications]
+verify_jwt = false
+
+[functions.list-participation-for-opportunity]
+verify_jwt = false
+
+[functions.list-pending-volunteers]
+verify_jwt = false
+
+[functions.list-volunteers]
+verify_jwt = false
+
+[functions.lookup-youth-republic-member]
+verify_jwt = false
+
+[functions.request-attachment-upload]
+verify_jwt = false
+
+[functions.sync-organization]
+verify_jwt = false
+
+[functions.update-opportunity]
+verify_jwt = false
+
+[functions.update-opportunity-form]
+verify_jwt = false
+
+[functions.update-participation-status]
+verify_jwt = false
+
+[functions.upload-cnic-document]
+verify_jwt = false
+
+[functions.upload-public-asset]
+verify_jwt = false
+
+[functions.verify-hours]
+verify_jwt = false
+
+[functions.verify-volunteer]
+verify_jwt = false
+
+
