@@ -483,6 +483,7 @@ export const ApplyForm = forwardRef<
               guardianName: isMinorApplicant ? profileDraft.guardianName.trim() : undefined,
               guardianContact: isMinorApplicant ? profileDraft.guardianContact.trim() : undefined,
               guardianConsent: isMinorApplicant ? profileDraft.guardianConsent : undefined,
+              emergencyContact: { name: emergencyName, phone: emergencyPhone },
             },
             accessToken,
           );
@@ -540,6 +541,33 @@ export const ApplyForm = forwardRef<
     }
   }
 
+  const emergencyContactFields = (
+    <div className="grid-2">
+      <div className={`field ${fieldErrors.emergencyContactName ? "has-error" : ""}`}>
+        <label htmlFor="a-emergency-name">Emergency contact name *</label>
+        <input
+          id="a-emergency-name"
+          value={profileDraft.emergencyContactName}
+          onChange={(e) => setProfileField("emergencyContactName", e.target.value)}
+          placeholder="Contact name"
+          autoComplete="name"
+        />
+        {fieldErrors.emergencyContactName && <p className="field__error">{fieldErrors.emergencyContactName}</p>}
+      </div>
+      <div className={`field ${fieldErrors.emergencyContactPhone ? "has-error" : ""}`}>
+        <label htmlFor="a-emergency-phone">Emergency contact phone *</label>
+        <input
+          id="a-emergency-phone"
+          value={profileDraft.emergencyContactPhone}
+          onChange={(e) => setProfileField("emergencyContactPhone", e.target.value)}
+          placeholder="Contact phone"
+          autoComplete="tel"
+        />
+        {fieldErrors.emergencyContactPhone && <p className="field__error">{fieldErrors.emergencyContactPhone}</p>}
+      </div>
+    </div>
+  );
+
   return (
     <form onSubmit={handleSubmit} className="apply-form" id="applyForm" noValidate>
       {error && (
@@ -579,6 +607,7 @@ export const ApplyForm = forwardRef<
             <input id="a-email" type="email" value={profile.email ?? ""} readOnly />
             <p className="hint">These come from your profile. Update them in Profile if they&rsquo;ve changed.</p>
           </div>
+          {emergencyContactFields}
         </>
       ) : (
         /* Incomplete Profile - Collect Missing Details directly in application */
@@ -729,6 +758,8 @@ export const ApplyForm = forwardRef<
             {fieldErrors.degreeProgram && <p className="field__error">{fieldErrors.degreeProgram}</p>}
           </div>
 
+          {emergencyContactFields}
+
           {/* ID Document Selection & Input */}
           <div className="grid-2 pt-2">
             <div className={`field ${fieldErrors.idDocType ? "has-error" : ""}`}>
@@ -815,32 +846,6 @@ export const ApplyForm = forwardRef<
           )}
         </div>
       )}
-
-      <div className="grid-2">
-        <div className={`field ${fieldErrors.emergencyContactName ? "has-error" : ""}`}>
-          <label htmlFor="a-emergency-name">Emergency contact name *</label>
-          <input
-            id="a-emergency-name"
-            value={profileDraft.emergencyContactName}
-            onChange={(e) => setProfileField("emergencyContactName", e.target.value)}
-            placeholder="Contact name"
-            autoComplete="name"
-          />
-          {fieldErrors.emergencyContactName && <p className="field__error">{fieldErrors.emergencyContactName}</p>}
-        </div>
-        <div className={`field ${fieldErrors.emergencyContactPhone ? "has-error" : ""}`}>
-          <label htmlFor="a-emergency-phone">Emergency contact phone *</label>
-          <input
-            id="a-emergency-phone"
-            value={profileDraft.emergencyContactPhone}
-            onChange={(e) => setProfileField("emergencyContactPhone", e.target.value)}
-            placeholder="Contact phone"
-            autoComplete="tel"
-          />
-          {fieldErrors.emergencyContactPhone && <p className="field__error">{fieldErrors.emergencyContactPhone}</p>}
-        </div>
-      </div>
-      <p className="hint">An emergency contact is required before you can submit.</p>
 
       {/* Dynamic Opportunity Form Questions — filter out legacy 'consent' checkbox (handled by fixed checkbox below) */}
       {form.fields.filter((f) => f.id !== "consent").length === 0 && (
