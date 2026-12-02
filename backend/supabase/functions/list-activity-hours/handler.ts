@@ -28,6 +28,7 @@ export interface ActivityListRow {
   hoursVerified: number | null;
   verificationStatus: string;
   adminNotes: string | null;
+  volunteerId?: string | null;
   volunteerEmail?: string | null;
   volunteerCity?: string | null;
   chapterId?: string | null;
@@ -98,7 +99,7 @@ export async function listActivityHours(
   let query = supabase
     .from("activity_hours")
     .select(
-      "id, role, activity_date, hours_submitted, hours_verified, verification_status, admin_notes, volunteers(full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
+      "id, role, activity_date, hours_submitted, hours_verified, verification_status, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
       { count: "exact" },
     )
     .eq("organization_id", input.organizationId);
@@ -111,12 +112,13 @@ export async function listActivityHours(
 
   return {
     activity: (data ?? []).map((r) => {
-      const vol = one(r.volunteers) as { full_name?: string; volunteer_code?: string; email?: string; city?: string } | null;
+      const vol = one(r.volunteers) as { id?: string; full_name?: string; volunteer_code?: string; email?: string; city?: string } | null;
       const opp = one(r.opportunities) as { name?: string; type?: string; chapter_id?: string | null; city?: string | null } | null;
       return {
         id: r.id as string,
         volunteerCode: vol?.volunteer_code ?? null,
         volunteerName: vol?.full_name ?? "",
+        volunteerId: vol?.id ?? null,
         volunteerEmail: vol?.email ?? null,
         volunteerCity: vol?.city ?? null,
         opportunityName: opp?.name ?? "",
