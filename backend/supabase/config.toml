@@ -217,8 +217,8 @@ web3 = 30
 # secret = ""
 
 [auth.email]
-# Allow/disallow new user signups via email to your project.
-enable_signup = true
+# Email sign-in stays on. New signups are still controlled by [auth] enable_signup.
+enabled = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
@@ -251,14 +251,16 @@ otp_expiry = 3600
 # youth-republic@themohsinproject.org, display name "Youth Republic".
 # Do not put SMTP passwords in this file.
 
-# Signup confirmation and password recovery. Local `supabase start` only.
+# Signup confirmation and password recovery. The CLI resolves these from the
+# project root. CI uses --workdir backend, so this is backend/supabase/templates.
+# The HTML files are the copy already shipped. Do not rewrite them here.
 [auth.email.template.confirmation]
 subject = "Confirm your Youth Republic account"
-content_path = "./templates/confirmation.html"
+content_path = "./supabase/templates/confirmation.html"
 
 [auth.email.template.recovery]
 subject = "Reset your Youth Republic password"
-content_path = "./templates/recovery.html"
+content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
@@ -272,8 +274,8 @@ content_path = "./templates/recovery.html"
 # content_path = "./templates/password_changed_notification.html"
 
 [auth.sms]
-# Allow/disallow new user signups via SMS to your project.
-enable_signup = false
+# Phone sign-in stays off. New signups are still controlled by [auth] enable_signup.
+enabled = false
 # If enabled, users need to confirm their phone number before signing in.
 enable_confirmations = false
 # Template for sending OTP to users
