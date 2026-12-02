@@ -118,7 +118,7 @@ export function updateSensitiveField(payload: UpdateSensitiveFieldPayload, acces
 }
 
 export interface UpdateProfileFieldPayload {
-  fieldName: "city" | "institution" | "graduation_year" | "availability" | "skills" | "interests" | "profile_picture_url";
+  fieldName: "city" | "institution" | "degree_program" | "graduation_year" | "availability" | "skills" | "interests" | "profile_picture_url";
   newValue: string | number | string[];
 }
 export interface UpdateProfileFieldResponse {

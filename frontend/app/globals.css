@@ -1146,6 +1146,10 @@ input[type="password"].dots-placeholder::placeholder,
    in its own cell: the label wraps, the pill does not sit on the other field. */
 .grid-2.identity-pair { gap: 1rem; }
 .grid-2.identity-pair > .field { margin-bottom: 0; min-width: 0; }
+
+/* Phone and date of birth share a row. grid-2 stacks both at 520px. */
+.grid-2.portfolio-pair { gap: 1rem; }
+.grid-2.portfolio-pair > .field { margin-bottom: 0; min-width: 0; }
 .field-verified-label {
   display: flex;
   flex-wrap: wrap;

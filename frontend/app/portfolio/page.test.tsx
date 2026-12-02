@@ -3,11 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import PortfolioPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
-import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
+import { getIdentityDocumentOnFile, updateProfileField } from "@/lib/edgeFunctions";
 
 vi.mock("@/lib/supabase/browserClient");
 vi.mock("@/lib/edgeFunctions", () => ({
   getIdentityDocumentOnFile: vi.fn().mockResolvedValue({ onFile: false, filename: null }),
+  updateProfileField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
 }));
 
 interface Fixtures {
@@ -26,6 +27,7 @@ interface Fixtures {
     dob?: string | null;
     id_doc_type?: string | null;
     id_doc_number?: string | null;
+    degree_program?: string | null;
     emergency_contact?: { name: string; phone: string } | null;
   } | null;
   totalVerifiedHours: number;
@@ -436,7 +438,16 @@ describe("PortfolioPage", () => {
     const user = userEvent.setup();
     vi.mocked(getBrowserSupabaseClient).mockReturnValue(
       mockSupabase({
-        volunteer: { id: "vol-1", full_name: "Aisha Khan", city: "Lahore", institution: "LUMS", created_at: "2026-01-15T00:00:00Z" },
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          city: "Lahore",
+          institution: "LUMS",
+          degree_program: "BSc Computer Science",
+          phone: "0300-1111111",
+          dob: "2001-04-12",
+          created_at: "2026-01-15T00:00:00Z",
+        },
         totalVerifiedHours: 10,
       }) as never,
     );
@@ -447,9 +458,25 @@ describe("PortfolioPage", () => {
     const detailsTab = screen.getByRole("button", { name: /details/i });
     await user.click(detailsTab);
 
-    expect(await screen.findByLabelText("Phone number")).toBeInTheDocument();
+    const phone = await screen.findByLabelText("Phone number");
+    const dob = screen.getByLabelText("Date of birth");
+    const contactRow = phone.closest(".portfolio-pair");
+    expect(contactRow).toHaveClass("grid-2");
+    expect(contactRow).toContainElement(dob);
     expect(screen.getByLabelText("City")).toBeInTheDocument();
     expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
+    const degree = screen.getByLabelText("Degree program");
+    expect(degree).toHaveValue("BSc Computer Science");
+    expect(degree).not.toHaveAttribute("readonly");
+    await user.clear(degree);
+    await user.type(degree, "BS Economics");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(updateProfileField).toHaveBeenCalledWith(
+        { fieldName: "degree_program", newValue: "BS Economics" },
+        "t",
+      );
+    });
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
     expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
@@ -487,7 +514,12 @@ describe("PortfolioPage", () => {
 
     const cnic = await screen.findByLabelText("CNIC number");
     expect(cnic).toHaveValue("35202-1234567-1");
-    expect(cnic.closest(".field")?.querySelector(".field-verified-label")).toHaveTextContent("Verified");
+    expect(cnic).toHaveAttribute("readonly");
+    const cnicField = cnic.closest(".field");
+    expect(cnicField?.querySelector(".field-verified-label")).toHaveTextContent("Verified");
+    expect(cnicField?.querySelector(".field-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/identity document/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/document on file/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/upload your cnic, b-form, or passport/i)).not.toBeInTheDocument();
@@ -530,7 +562,9 @@ describe("PortfolioPage", () => {
     expect(await screen.findByLabelText(/identity document/i)).toBeInTheDocument();
     expect(await screen.findByText("Document on file: cnic-scan.pdf")).toBeInTheDocument();
     expect(screen.getByText(/upload your cnic, b-form, or passport/i)).toBeInTheDocument();
-    const cnicField = screen.getByLabelText("CNIC number").closest(".field");
+    const cnicInput = screen.getByLabelText("CNIC number");
+    expect(cnicInput).not.toHaveAttribute("readonly");
+    const cnicField = cnicInput.closest(".field");
     expect(cnicField?.querySelector(".field-verified-label")).toBeNull();
     expect(cnicField).toHaveTextContent("Must match your official document.");
 

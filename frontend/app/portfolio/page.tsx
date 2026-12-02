@@ -1187,21 +1187,23 @@ export default function PortfolioPage() {
                 <input id="portfolio-email" type="email" readOnly value={volunteer.email ?? ""} className="bg-gray-50 cursor-not-allowed" />
               </div>
 
-              <SensitiveFieldEditor
-                fieldName="phone"
-                fieldLabel="Phone number"
-                currentValue={volunteer.phone}
-                accessToken={accessToken}
-                required
-                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, phone: String(newValue) } : v))}
-              />
+              <div className="grid-2 portfolio-pair">
+                <SensitiveFieldEditor
+                  fieldName="phone"
+                  fieldLabel="Phone number"
+                  currentValue={volunteer.phone}
+                  accessToken={accessToken}
+                  required
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, phone: String(newValue) } : v))}
+                />
 
-              <PortfolioDateOfBirthField
-                currentValue={volunteer.dob ?? ""}
-                accessToken={accessToken}
-                verified={isVerified}
-                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, dob: newValue } : v))}
-              />
+                <PortfolioDateOfBirthField
+                  currentValue={volunteer.dob ?? ""}
+                  accessToken={accessToken}
+                  verified={isVerified}
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, dob: newValue } : v))}
+                />
+              </div>
 
               <PortfolioIdentityFields
                 idDocType={volunteer.id_doc_type}
@@ -1241,10 +1243,15 @@ export default function PortfolioPage() {
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, institution: String(newValue) } : v))}
               />
 
-              <div className="field">
-                <label>Degree program</label>
-                <input type="text" readOnly value={volunteer.degree_program ?? "Not specified"} className="bg-gray-50 cursor-not-allowed" />
-              </div>
+              <ProfileFieldEditor
+                fieldName="degree_program"
+                fieldLabel="Degree program"
+                currentValue={volunteer.degree_program ?? ""}
+                accessToken={accessToken}
+                required
+                placeholder="e.g. BSc Computer Science"
+                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, degree_program: String(newValue) } : v))}
+              />
 
               <EmergencyContactEditor
                 currentValue={volunteer.emergency_contact ?? null}

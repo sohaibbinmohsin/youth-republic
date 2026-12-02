@@ -66,7 +66,7 @@ describe("SensitiveFieldEditor", () => {
     });
   });
 
-  it("shows a Verified tag beside the label without locking the field", () => {
+  it("locks a verified CNIC number and hides the save and revert controls", () => {
     render(
       <SensitiveFieldEditor
         fieldName="id_doc_number"
@@ -80,10 +80,15 @@ describe("SensitiveFieldEditor", () => {
 
     const input = screen.getByLabelText("CNIC number");
     expect(input).toHaveValue("35202-1234567-1");
-    expect(input).not.toHaveAttribute("readonly");
-    const labelRow = input.closest(".field")?.querySelector(".field-verified-label");
+    expect(input).toHaveAttribute("readonly");
+    expect(input).toHaveClass("cursor-not-allowed");
+    const field = input.closest(".field");
+    const labelRow = field?.querySelector(".field-verified-label");
     expect(labelRow).toHaveTextContent("CNIC number");
     expect(labelRow).toHaveTextContent("Verified");
+    expect(field?.querySelector(".field-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
     expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
   });
 
