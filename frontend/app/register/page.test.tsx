@@ -250,10 +250,35 @@ describe("RegisterPage", () => {
     expect(resend).not.toHaveBeenCalled();
   });
 
-  it("explains an invalid confirmation link", () => {
+  it("explains an invalid confirmation link and resends the confirmation email", async () => {
     mockSearchParams = new URLSearchParams("error=confirm");
+    const user = userEvent.setup();
     render(<RegisterPage />);
-    expect(screen.getByRole("alert")).toHaveTextContent(/confirmation link is invalid or has expired/i);
+
+    expect(screen.getByRole("heading", { name: "Confirm your email" })).toBeInTheDocument();
+    expect(screen.getByText(/this confirmation link is invalid or has expired/i)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create account" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Reset password" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Request a new link" })).not.toBeInTheDocument();
+    const resendButton = screen.getByRole("button", { name: "Resend email" });
+    expect(resendButton).toHaveClass("btn--primary");
+    expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute("href", "/login");
+
+    await user.type(screen.getByLabelText("Email"), "ayesha@example.com");
+    await user.click(resendButton);
+
+    await waitFor(() => {
+      expect(resend).toHaveBeenCalledWith({
+        type: "signup",
+        email: "ayesha@example.com",
+        options: {
+          emailRedirectTo: `${window.location.origin}/auth/confirm?next=${encodeURIComponent("/portfolio")}`,
+        },
+      });
+    });
+    expect(await screen.findByRole("heading", { name: "Check your email" })).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("ayesha@example.com");
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
   });
 
   it("shows an error when full name is empty or passwords do not match", async () => {

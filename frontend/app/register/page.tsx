@@ -190,11 +190,23 @@ function RegisterContent() {
         setResendState("idle");
         return;
       }
-      setResendState("sent");
+      const alreadyWaiting = accountCreated;
+      setAccountCreated(true);
+      setEmailVerified(false);
+      setResendState(alreadyWaiting ? "sent" : "idle");
     } catch (err) {
       setResendError(err instanceof Error ? err.message : "Could not resend email");
       setResendState("idle");
     }
+  }
+
+  async function handleExpiredResend(e: React.FormEvent) {
+    e.preventDefault();
+    if (!email.trim()) {
+      setResendError("Please enter your email address");
+      return;
+    }
+    await handleResend();
   }
 
   const [loginHref, setLoginHref] = useState(() => {
@@ -212,13 +224,16 @@ function RegisterContent() {
 
   const awaitingEmail = accountCreated && !emailVerified;
   const showPortfolio = Boolean(accessToken) && emailVerified;
+  const confirmExpired = confirmLinkFailed && !awaitingEmail && !showPortfolio;
 
   return (
     <section className="route-centered">
       <div className="pane">
         <div className="auth-head">
           <h1 className="display">
-            {awaitingEmail
+            {confirmExpired
+              ? "Confirm your email"
+              : awaitingEmail
               ? "Check your email"
               : showPortfolio
               ? isApplyFlow
@@ -227,7 +242,9 @@ function RegisterContent() {
               : "Create account"}
           </h1>
           <p>
-            {awaitingEmail
+            {confirmExpired
+              ? "This confirmation link is invalid or has expired."
+              : awaitingEmail
               ? "Open the confirmation link to continue. Portfolio details come after your email is verified."
               : showPortfolio
               ? isApplyFlow
@@ -238,12 +255,42 @@ function RegisterContent() {
               : "Set up your account to start building your verified volunteer portfolio."}
           </p>
 
-          {!awaitingEmail && !showPortfolio ? (
+          {confirmExpired ? (
+            <form className="form-narrow" onSubmit={handleExpiredResend} noValidate>
+              {resendError && (
+                <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
+                  {resendError}
+                </div>
+              )}
+              <div className="field">
+                <label htmlFor="confirm-resend-email">Email</label>
+                <input
+                  id="confirm-resend-email"
+                  type="email"
+                  required
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </div>
+              <button
+                type="submit"
+                className="btn btn--primary btn--block"
+                disabled={resendState === "sending"}
+              >
+                {resendState === "sending" ? "Sending..." : "Resend email"}
+              </button>
+              <p className="altline" style={{ marginTop: "1.25rem", textAlign: "center" }}>
+                <Link href={loginHref}>Back to sign in</Link>
+              </p>
+            </form>
+          ) : !awaitingEmail && !showPortfolio ? (
             /* Account */
             <form className="form-narrow" onSubmit={handleSignUp} noValidate>
-              {(signupError || confirmLinkFailed) && (
+              {signupError && (
                 <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
-                  {signupError ?? "That confirmation link is invalid or has expired. Enter your details to send a new one."}
+                  {signupError}
                 </div>
               )}
 
@@ -452,7 +499,14 @@ function RegisterContent() {
 
         {/* Right Aside: Informational Card */}
         <aside className="pane__aside">
-          {awaitingEmail ? (
+          {confirmExpired ? (
+            <>
+              <h3>Need a new link?</h3>
+              <p>
+                Enter the email you used to create the account. The new message is from Youth Republic ({FROM_EMAIL}).
+              </p>
+            </>
+          ) : awaitingEmail ? (
             <>
               <h3>Need help?</h3>
               <p>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   authCallbackAction,
+  clientExpiredAuthRedirect,
   expiredAuthRedirect,
   isExpiredAuthCallback,
 } from "./recoveryGate";
@@ -17,6 +18,32 @@ describe("recovery gate", () => {
     expect(expiredAuthRedirect("/", "?error_code=otp_expired&error=access_denied")).toBe("/reset-password?error=invalid");
     expect(expiredAuthRedirect("/reset-password", "?error=invalid&error_code=otp_expired")).toBeNull();
     expect(expiredAuthRedirect("/", "?error_code=otp_expired&type=signup")).toBe("/register?error=confirm");
+    expect(expiredAuthRedirect("/auth/confirm", "?next=%2Freset-password&error=access_denied&error_code=otp_expired")).toBe(
+      "/reset-password?error=invalid",
+    );
+  });
+
+  it("sends an expired confirmation link to registration, even when type was dropped", () => {
+    const pkceConfirm =
+      "?next=%2Fportfolio&error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired";
+    expect(expiredAuthRedirect("/auth/confirm", pkceConfirm)).toBe("/register?error=confirm");
+    expect(expiredAuthRedirect("/", "?error_code=otp_expired&type=email")).toBe("/register?error=confirm");
+    expect(expiredAuthRedirect("/register", "?error=confirm&error_code=otp_expired")).toBeNull();
+    expect(
+      clientExpiredAuthRedirect(
+        "https://youthrepublic.themohsinproject.org/auth/confirm?next=%2Fportfolio#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired",
+      ),
+    ).toBe("/register?error=confirm");
+    expect(
+      clientExpiredAuthRedirect(
+        "https://youthrepublic.themohsinproject.org/register?error=confirm#error=access_denied&error_code=otp_expired",
+      ),
+    ).toBeNull();
+    expect(
+      clientExpiredAuthRedirect(
+        "https://youthrepublic.themohsinproject.org/#error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired",
+      ),
+    ).toBe("/reset-password?error=invalid");
   });
 
   it("treats an expired hash as a sign-out, and a live recovery hash as a reset", () => {

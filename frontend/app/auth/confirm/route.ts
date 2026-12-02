@@ -4,6 +4,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authConfirmRedirectTarget, isRecoveryNext } from "@/lib/authRedirect";
 import {
   RECOVERY_PENDING_COOKIE,
+  expiredAuthDestination,
+  expiredAuthKind,
   expiredAuthRedirect,
   isExpiredAuthCallback,
   recoveryPendingClearOptions,
@@ -59,8 +61,13 @@ export async function GET(request: NextRequest) {
   });
 
   const expired = isExpiredAuthCallback(url.search);
-  const signupFailure = type === "signup" || type === "email" || type === "invite" || type === "email_change";
-  const recovery = isRecoveryNext(type, next) || (expired && !signupFailure);
+  const confirmFailure =
+    type === "signup" ||
+    type === "email" ||
+    type === "invite" ||
+    type === "email_change" ||
+    (expired && expiredAuthKind(url.searchParams, url.pathname) === "confirm");
+  const recovery = !confirmFailure && (isRecoveryNext(type, next) || expired);
 
   let verified = false;
   try {
@@ -75,14 +82,14 @@ export async function GET(request: NextRequest) {
     verified = false;
   }
 
-  if (expired || (!verified && recovery)) {
+  if (expired || (!verified && (recovery || confirmFailure))) {
     await supabase.auth.signOut({ scope: "local" });
   } else if (!verified) {
     pendingCookies.length = 0;
   }
 
   const location = expired
-    ? expiredAuthRedirect(url.pathname, url.search) ?? "/reset-password?error=invalid"
+    ? expiredAuthRedirect(url.pathname, url.search) ?? expiredAuthDestination(url.search, url.pathname)
     : authConfirmRedirectTarget({ type, next, verified });
   const response = NextResponse.redirect(new URL(location, request.url));
   pendingCookies.forEach(({ name, value, options }) => {
@@ -90,7 +97,7 @@ export async function GET(request: NextRequest) {
   });
   if (verified && recovery) {
     response.cookies.set(RECOVERY_PENDING_COOKIE, "1", recoveryPendingSetOptions());
-  } else if (expired || (!verified && recovery)) {
+  } else if (expired || (!verified && (recovery || confirmFailure))) {
     response.cookies.set(RECOVERY_PENDING_COOKIE, "", recoveryPendingClearOptions());
   }
   return response;
