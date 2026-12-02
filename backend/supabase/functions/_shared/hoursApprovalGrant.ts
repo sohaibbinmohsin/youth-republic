@@ -40,4 +40,6 @@ export async function assertHoursApprovalGrant(
   if (payload.purpose !== HOURS_APPROVAL_PURPOSE) throw new Error("forbidden");
   if (payload.activity_hours_id !== activityHoursId) throw new Error("forbidden");
   if (payload.staff_id !== staffId) throw new Error("forbidden");
+  // djwt verify rejects an expired exp, and accepts a token that omits exp.
+  if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) throw new Error("forbidden");
 }

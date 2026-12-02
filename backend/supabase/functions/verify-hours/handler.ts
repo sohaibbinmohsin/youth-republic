@@ -34,8 +34,8 @@ export async function verifyHours(
   if (!staffHasPermission(staffClaims, row.organization_id, "youth-republic", "hours:update", targetChapter)) {
     throw new Error("forbidden");
   }
-  // The platform issues this grant only when the caller is the next role up
-  // from the person who logged the hours, and never for their own hours.
+  // hours-approval signs this after the role chain passes. The staff token
+  // alone is not enough, because that same token can call this function directly.
   await assertHoursApprovalGrant(input.approvalGrant, input.activityHoursId, staffClaims.staffId);
 
   const { error: updateError } = await supabase
