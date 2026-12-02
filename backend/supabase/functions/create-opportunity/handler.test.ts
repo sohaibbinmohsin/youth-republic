@@ -213,3 +213,36 @@ Deno.test("createOpportunity: an unrestricted writer can file org-wide or under 
   const { data: rowB } = await supabase.from("opportunities").select("chapter_id").eq("id", b.opportunityId).single();
   assertEquals(rowB!.chapter_id, anyChapter);
 });
+
+Deno.test("createOpportunity persists coverImageUrl directly on insert", async () => {
+  const inserted: Record<string, unknown>[] = [];
+  const mockSupabase = {
+    from: (table: string) => ({
+      insert: (row: Record<string, unknown>) => {
+        if (table === "opportunities") {
+          inserted.push(row);
+          return {
+            select: () => ({
+              single: async () => ({ data: { id: "opp-cover-1" }, error: null }),
+            }),
+          };
+        }
+        return { error: null };
+      },
+    }),
+  } as unknown as import("@supabase/supabase-js").SupabaseClient;
+
+  const res = await createOpportunity(mockSupabase, scopedClaims("org-1", "opportunities:write", { "opportunities:write": ["ch-1"] }), {
+    organizationId: "org-1",
+    name: "Kickoff",
+    type: "community",
+    chapterId: "ch-1",
+    coverImageUrl: "  https://yr-assets.themohsinproject.org/opportunity_covers/s1/pic.webp  ",
+  });
+
+  assertEquals(res.opportunityId, "opp-cover-1");
+  assertEquals(inserted.length, 1);
+  assertEquals(inserted[0].cover_image_url, "https://yr-assets.themohsinproject.org/opportunity_covers/s1/pic.webp");
+  assertEquals(inserted[0].chapter_id, "ch-1");
+});
+

@@ -408,3 +408,76 @@ Deno.test("coverImageUrl null clears cover_image_url to null", async () => {
   assertEquals(patches[0].cover_image_url, null);
 });
 
+Deno.test("updateOpportunity allows chapter-scoped opportunities:write holder to edit their own chapter drive and cover", async () => {
+  const patches: Record<string, unknown>[] = [];
+  const makeMock = (row: { chapter_id: string | null; created_by?: string | null }) => ({
+    from: (_table: string) => ({
+      select: () => ({
+        eq: () => ({
+          single: async () => ({
+            data: {
+              id: "opp-1",
+              organization_id: "org-1",
+              name: "Kickoff",
+              chapter_id: row.chapter_id,
+              created_by: row.created_by ?? null,
+              is_online: false,
+              city: "Lahore",
+              venue: null,
+              location: "Lahore",
+            },
+            error: null,
+          }),
+        }),
+      }),
+      update: (patch: Record<string, unknown>) => {
+        patches.push(patch);
+        return { eq: () => ({ eq: () => ({ error: null }) }) };
+      },
+      insert: () => ({ error: null }),
+    }),
+  }) as unknown as import("@supabase/supabase-js").SupabaseClient;
+
+  const claims = scopedClaims("org-1", "opportunities:write", { "opportunities:write": ["ch-ivy"] });
+
+  // Own chapter succeeds (including cover image upload save)
+  await updateOpportunity(makeMock({ chapter_id: "ch-ivy" }), claims, {
+    opportunityId: "opp-1",
+    organizationId: "org-1",
+    coverImageUrl: "https://yr-assets.themohsinproject.org/opportunity_covers/s1/k.webp",
+  });
+  assertEquals(patches.length, 1);
+  assertEquals(patches[0].cover_image_url, "https://yr-assets.themohsinproject.org/opportunity_covers/s1/k.webp");
+
+  // Different chapter is still rejected
+  await assertRejects(
+    () => updateOpportunity(makeMock({ chapter_id: "ch-other" }), claims, {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      name: "Should fail",
+    }),
+    Error,
+    "forbidden",
+  );
+
+  // Org-wide drive created by this same lead is allowed
+  await updateOpportunity(makeMock({ chapter_id: null, created_by: claims.staffId }), claims, {
+    opportunityId: "opp-1",
+    organizationId: "org-1",
+    name: "Own org-wide drive",
+  });
+  assertEquals(patches.length, 2);
+
+  // Org-wide drive created by someone else is rejected
+  await assertRejects(
+    () => updateOpportunity(makeMock({ chapter_id: null, created_by: "someone-else" }), claims, {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      name: "Other org-wide drive",
+    }),
+    Error,
+    "forbidden",
+  );
+});
+
+

@@ -29,6 +29,28 @@ export interface UpdateOpportunityInput {
   coverImageUrl?: string | null;
 }
 
+function canEditOpportunity(
+  staffClaims: StaffClaims,
+  opportunity: { organization_id: string; chapter_id?: string | null; created_by?: string | null },
+): boolean {
+  const targetChapter = opportunity.chapter_id ?? null;
+  if (
+    staffHasPermission(staffClaims, opportunity.organization_id, "youth-republic", "opportunities:update", targetChapter) ||
+    staffHasPermission(staffClaims, opportunity.organization_id, "youth-republic", "opportunities:write", targetChapter)
+  ) {
+    return true;
+  }
+  // Match list-opportunities: a chapter-scoped lead can also edit an org-wide
+  // (chapter_id = null) drive that they created themselves.
+  if (targetChapter === null && opportunity.created_by && opportunity.created_by === staffClaims.staffId) {
+    return (
+      staffHasPermission(staffClaims, opportunity.organization_id, "youth-republic", "opportunities:update") ||
+      staffHasPermission(staffClaims, opportunity.organization_id, "youth-republic", "opportunities:write")
+    );
+  }
+  return false;
+}
+
 export async function updateOpportunity(
   supabase: SupabaseClient,
   staffClaims: StaffClaims,
@@ -39,7 +61,7 @@ export async function updateOpportunity(
   // client, which bypasses RLS entirely, so RLS cannot backstop this check.
   const { data: opportunity, error: fetchError } = await supabase
     .from("opportunities")
-    .select("id, organization_id, name, chapter_id, is_online, city, venue, location")
+    .select("id, organization_id, name, chapter_id, created_by, is_online, city, venue, location")
     .eq("id", input.opportunityId)
     .single();
   if (fetchError) throw fetchError;
@@ -70,13 +92,14 @@ export async function updateOpportunity(
     return { opportunityId: input.opportunityId };
   }
 
-  // Every field except deactivatedAt stays gated on opportunities:update.
-  // deactivatedAt (soft-delete/reactivate) gets its own, stricter permission
-  // — opportunities:delete — since deactivating an opportunity conceptually
-  // belongs with "delete," not a plain field edit, and the permission
-  // catalog already provisions opportunities:delete for exactly this class
-  // of action (it's what the now-removed opportunities_staff_delete RLS
-  // policy was gated on).
+  // Every field except deactivatedAt stays gated on opportunities:update (or
+  // opportunities:write, which Chapter Lead / City Lead / Drive Coordinator
+  // hold). deactivatedAt (soft-delete/reactivate) gets its own, stricter
+  // permission — opportunities:delete — since deactivating an opportunity
+  // conceptually belongs with "delete," not a plain field edit, and the
+  // permission catalog already provisions opportunities:delete for exactly
+  // this class of action (it's what the now-removed opportunities_staff_delete
+  // RLS policy was gated on).
   const touchesOtherFields = input.name !== undefined
     || input.chapterId !== undefined
     || input.description !== undefined
@@ -98,7 +121,7 @@ export async function updateOpportunity(
     || input.statusOverride !== undefined
     || input.coverImageUrl !== undefined;
 
-  if (touchesOtherFields && !staffHasPermission(staffClaims, opportunity.organization_id, "youth-republic", "opportunities:update", opportunity.chapter_id ?? null)) {
+  if (touchesOtherFields && !canEditOpportunity(staffClaims, opportunity)) {
     throw new Error("forbidden");
   }
 
