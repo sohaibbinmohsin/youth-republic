@@ -10,6 +10,7 @@ import { PasswordResetLockProvider } from "@/components/PasswordResetLock";
 import {
   authCallbackAction,
   clearRecoveryPendingCookie,
+  clientExpiredAuthRedirect,
   markRecoveryPendingCookie,
 } from "@/lib/recoveryGate";
 
@@ -87,12 +88,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [pathname]);
 
   useEffect(() => {
-    if (authCallbackAction(window.location.href) !== "expired") return;
+    const href = window.location.href;
+    if (authCallbackAction(href) !== "expired") return;
+    const dest = clientExpiredAuthRedirect(href);
     clearRecoveryPendingCookie();
     const supabase = getBrowserSupabaseClient();
     void supabase.auth.signOut({ scope: "local" }).finally(() => {
-      const failedHere = window.location.pathname === "/reset-password" && window.location.search.includes("error=invalid");
-      if (!failedHere) window.location.replace("/reset-password?error=invalid");
+      if (dest) window.location.replace(dest);
     });
   }, [pathname]);
 
