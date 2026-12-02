@@ -253,7 +253,8 @@ otp_expiry = 3600
 
 # Signup confirmation and password recovery. The CLI resolves these from the
 # project root. CI uses --workdir backend, so this is backend/supabase/templates.
-# The HTML files are the copy already shipped. Do not rewrite them here.
+# The HTML matches the dashboard copy. Sender stays
+# Youth Republic <youth-republic@themohsinproject.org>. Do not send from hello@.
 [auth.email.template.confirmation]
 subject = "Confirm your Youth Republic account"
 content_path = "./supabase/templates/confirmation.html"
