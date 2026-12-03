@@ -42,6 +42,7 @@ export interface VolunteerInitialProfile {
   idDocType?: "cnic" | "b_form" | "passport" | string;
   idDocNumber?: string;
   idDocAttachmentId?: string;
+  idDocFileName?: string | null;
   guardianName?: string;
   guardianContact?: string;
   guardianConsent?: boolean;
@@ -181,6 +182,7 @@ export const ApplyForm = forwardRef<
   const [savingDraft, setSavingDraft] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
+  const pendingUploadPromiseRef = useRef<Promise<string | null> | null>(null);
 
   // Load from local storage on mount if newer than initial props
   useEffect(() => {
@@ -395,7 +397,23 @@ export const ApplyForm = forwardRef<
       const currentErrors: Record<string, string> = {};
 
       // 1. Validate pending profile details if requested
+      let resolvedIdDocAttachmentId = profileDraft.idDocAttachmentId.trim();
       if (showPendingDetails) {
+        if (!resolvedIdDocAttachmentId && pendingUploadPromiseRef.current) {
+          try {
+            const uploadedId = await Promise.race([
+              pendingUploadPromiseRef.current,
+              new Promise<null>((resolve) => setTimeout(() => resolve(null), 15000)),
+            ]);
+            if (uploadedId) {
+              resolvedIdDocAttachmentId = uploadedId;
+              setProfileField("idDocAttachmentId", uploadedId);
+            }
+          } catch {
+            // Upload failed; handled by validation below
+          }
+        }
+
         if (!profileDraft.fullName.trim()) currentErrors.fullName = "Full name is required";
         if (!profileDraft.phone.trim()) currentErrors.phone = "Phone number is required";
         if (!profileDraft.dob.trim()) currentErrors.dob = "Date of birth is required";
@@ -412,6 +430,15 @@ export const ApplyForm = forwardRef<
           !isValidCnic(profileDraft.idDocNumber)
         ) {
           currentErrors.idDocNumber = "Must be a 13-digit number (XXXXX-XXXXXXX-X)";
+        }
+
+        if (!resolvedIdDocAttachmentId && !profile.idDocFileName) {
+          currentErrors.idDocAttachmentId =
+            profileDraft.idDocType === "passport"
+              ? "Please upload your Passport scan or photo"
+              : profileDraft.idDocType === "b_form"
+              ? "Please upload your B-Form document scan"
+              : "Please upload your CNIC document scan";
         }
 
         if (isMinorApplicant) {
@@ -487,7 +514,7 @@ export const ApplyForm = forwardRef<
               degreeProgram: profileDraft.degreeProgram.trim(),
               idDocType: profileDraft.idDocType,
               idDocNumber: profileDraft.idDocNumber.trim(),
-              idDocAttachmentId: profileDraft.idDocAttachmentId || undefined,
+              idDocAttachmentId: resolvedIdDocAttachmentId || undefined,
               guardianName: isMinorApplicant ? profileDraft.guardianName.trim() : undefined,
               guardianContact: isMinorApplicant ? profileDraft.guardianContact.trim() : undefined,
               guardianConsent: isMinorApplicant ? profileDraft.guardianConsent : undefined,
@@ -847,7 +874,13 @@ export const ApplyForm = forwardRef<
           <div className={fieldErrors.idDocAttachmentId ? "field has-error" : ""}>
             <CnicUploadField
               accessToken={accessToken}
+              ownerId={profile.id}
               docType={profileDraft.idDocType}
+              documentOnFile={profile.idDocFileName ? { filename: profile.idDocFileName } : null}
+              verificationStatus={profile.status ?? null}
+              onUploadPromise={(promise) => {
+                pendingUploadPromiseRef.current = promise;
+              }}
               onUploaded={(attId) => setProfileField("idDocAttachmentId", attId)}
             />
             {fieldErrors.idDocAttachmentId && (

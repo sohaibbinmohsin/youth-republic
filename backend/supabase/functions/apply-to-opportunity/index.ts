@@ -44,6 +44,14 @@ export async function handler(req: Request): Promise<Response> {
       ? 403
       : message === "not_found"
       ? 404
+      : [
+          "already_applied",
+          "already_selected",
+          "already_rejected",
+          "already_withdrawn",
+          "already_waitlisted",
+        ].includes(message)
+      ? 409
       : ["id_doc_required", "bad_attachment", "emergency_contact_required"].includes(message)
       ? 422
       : 400;

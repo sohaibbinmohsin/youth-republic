@@ -32,6 +32,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
   const [initialProfileDraft, setInitialProfileDraft] = useState<Record<string, any> | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitted, setSubmitted] = useState(false);
+  const [existingApplicationStatus, setExistingApplicationStatus] = useState<string | null>(null);
   const [isFormDirty, setIsFormDirty] = useState(false);
   const [showExitModal, setShowExitModal] = useState(false);
   const [leaving, setLeaving] = useState(false);
@@ -51,7 +52,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
       const authUser = sessionData.session.user;
       setEmailVerified(isEmailVerified(authUser));
 
-      // 1. Fetch authenticated volunteer row to check completeness
+      // 1. Fetch authenticated volunteer row and any ready identity document attachment
       let loadedProfile: VolunteerInitialProfile = {
         authUserId: authUser.id,
         fullName: (authUser.user_metadata?.full_name as string) || "",
@@ -59,6 +60,34 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
         phone: "",
         hasPendingDetails: true,
       };
+
+      let existingDoc: { id: string; original_filename?: string | null } | null = null;
+      try {
+        const docQuery = supabase
+          .from("attachments")
+          .select("id, original_filename")
+          .eq("uploaded_by", authUser.id)
+          .eq("domain", "identity_doc")
+          .eq("owner_type", "volunteer")
+          .eq("status", "ready")
+          .order("created_at", { ascending: false })
+          .limit(1);
+
+        const docRes = typeof (docQuery as any).maybeSingle === "function"
+          ? await (docQuery as any).maybeSingle()
+          : await (docQuery as any).single();
+
+        if (docRes?.data?.id) {
+          existingDoc = docRes.data;
+        }
+      } catch {
+        // ignore
+      }
+
+      if (existingDoc) {
+        loadedProfile.idDocAttachmentId = existingDoc.id;
+        loadedProfile.idDocFileName = existingDoc.original_filename ?? null;
+      }
 
       try {
         const query = supabase
@@ -81,6 +110,8 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             !isMinor(v.dob) ||
             Boolean(v.guardian_name?.trim() && v.guardian_contact?.trim() && v.guardian_consent_at);
 
+          const hasVerificationDoc = v.status === "active" || Boolean(existingDoc);
+
           const isComplete = Boolean(
             v.full_name?.trim() &&
             v.email?.trim() &&
@@ -93,6 +124,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             v.institution?.trim() &&
             v.degree_program?.trim() &&
             v.id_doc_number?.trim() &&
+            hasVerificationDoc &&
             hasMinorConsent
           );
 
@@ -111,6 +143,8 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             degreeProgram: v.degree_program || "",
             idDocType: v.id_doc_type || "cnic",
             idDocNumber: v.id_doc_number || "",
+            idDocAttachmentId: existingDoc?.id || "",
+            idDocFileName: existingDoc?.original_filename ?? null,
             guardianName: v.guardian_name || "",
             guardianContact: v.guardian_contact || "",
             guardianConsent: Boolean(v.guardian_consent_at),
@@ -125,22 +159,25 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
       }
       setVolunteerProfile(loadedProfile);
 
-      // 2. Fetch any existing cloud draft from applications
+      // 2. Fetch any existing application (draft or already submitted) for this opportunity
       try {
-        const draftQuery = supabase
+        const appQuery = supabase
           .from("applications")
           .select("id, status, answers, draft_profile")
           .eq("opportunity_id", opportunityId)
-          .eq("auth_user_id", authUser.id)
-          .eq("status", "draft");
+          .eq("auth_user_id", authUser.id);
 
-        const draftRes = typeof (draftQuery as any).maybeSingle === "function"
-          ? await (draftQuery as any).maybeSingle()
-          : await (draftQuery as any).single();
+        const appRes = typeof (appQuery as any).maybeSingle === "function"
+          ? await (appQuery as any).maybeSingle()
+          : await (appQuery as any).single();
 
-        if (draftRes?.data) {
-          setInitialDraftAnswers(draftRes.data.answers || null);
-          setInitialProfileDraft(draftRes.data.draft_profile || null);
+        if (appRes?.data) {
+          if (appRes.data.status === "draft") {
+            setInitialDraftAnswers(appRes.data.answers || null);
+            setInitialProfileDraft(appRes.data.draft_profile || null);
+          } else {
+            setExistingApplicationStatus(appRes.data.status || "pending_review");
+          }
         }
       } catch {
         // ignore
@@ -347,7 +384,77 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             </div>
           )}
 
-          {isOpen ? (
+          {submitted || existingApplicationStatus ? (
+            <div className="done-card" style={{ maxWidth: "100%" }}>
+              <div
+                style={{
+                  display: "inline-block",
+                  padding: "0.25rem 0.65rem",
+                  borderRadius: "999px",
+                  fontSize: "0.75rem",
+                  fontWeight: 600,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.06em",
+                  marginBottom: "0.85rem",
+                  background:
+                    existingApplicationStatus === "selected"
+                      ? "var(--st-pos-bg)"
+                      : existingApplicationStatus === "rejected" || existingApplicationStatus === "withdrawn"
+                      ? "var(--st-neg-bg)"
+                      : "var(--st-pend-bg)",
+                  color:
+                    existingApplicationStatus === "selected"
+                      ? "var(--st-pos-fg)"
+                      : existingApplicationStatus === "rejected" || existingApplicationStatus === "withdrawn"
+                      ? "var(--st-neg-fg)"
+                      : "var(--st-pend-fg)",
+                }}
+              >
+                {existingApplicationStatus === "selected"
+                  ? "Selected"
+                  : existingApplicationStatus === "rejected"
+                  ? "Not selected"
+                  : existingApplicationStatus === "waitlisted"
+                  ? "Waitlisted"
+                  : existingApplicationStatus === "withdrawn"
+                  ? "Withdrawn"
+                  : "Application submitted"}
+              </div>
+
+              <h2>
+                {existingApplicationStatus === "selected"
+                  ? "You have already been selected"
+                  : existingApplicationStatus === "rejected"
+                  ? "Previous application not selected"
+                  : existingApplicationStatus === "waitlisted"
+                  ? "You are on the waitlist"
+                  : existingApplicationStatus === "withdrawn"
+                  ? "Application withdrawn"
+                  : "You have already applied"}
+              </h2>
+
+              <p style={{ color: "var(--ink-2)", fontSize: "0.95rem", lineHeight: 1.5, margin: "0 0 1.5rem" }}>
+                {existingApplicationStatus === "selected"
+                  ? "You have already been selected for this opportunity. Each volunteer can only apply once."
+                  : existingApplicationStatus === "rejected"
+                  ? "Your previous application for this opportunity was not selected. Each volunteer can only apply once."
+                  : existingApplicationStatus === "waitlisted"
+                  ? "Your application for this opportunity is currently on the waitlist. Each volunteer can only apply once."
+                  : existingApplicationStatus === "withdrawn"
+                  ? "You have already applied to and withdrawn from this opportunity. Each volunteer can only apply once."
+                  : "Your application has been submitted and is pending review. You can track its status in your portfolio."}
+              </p>
+
+              <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
+                <Link className="btn btn--primary" href="/">
+                  Browse opportunities
+                </Link>
+                <Link className="btn btn--ghost" href="/portfolio">
+                  Go to my portfolio
+                </Link>
+              </div>
+            </div>
+          ) : isOpen ? (
             <ApplyForm
               ref={applyFormRef}
               opportunityId={opportunity.id}
@@ -359,7 +466,10 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
               initialAnswers={initialDraftAnswers}
               initialProfileDraft={initialProfileDraft}
               onDirtyChange={setIsFormDirty}
-              onSuccess={() => setSubmitted(true)}
+              onSuccess={() => {
+                setExistingApplicationStatus("pending_review");
+                setSubmitted(true);
+              }}
               summaryCard={summaryContent}
             />
           ) : (
@@ -482,27 +592,6 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
           <div className="modal" role="dialog" aria-modal="true" aria-labelledby="applyDoneTitle">
             <div className="modal__head">
               <span id="applyDoneTitle">Application submitted</span>
-              <button
-                type="button"
-                className="modal__close"
-                id="applyDoneClose"
-                aria-label="Close"
-                onClick={() => setSubmitted(false)}
-              >
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <path d="M18 6 6 18M6 6l12 12" />
-                </svg>
-              </button>
             </div>
             <div className="modal__body">
               <p className="m-0 text-sm leading-relaxed text-[#6B6B66]">

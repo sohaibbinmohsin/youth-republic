@@ -34,6 +34,26 @@ describe("describeApiError", () => {
       fieldErrors: {},
       message: "This opportunity is no longer accepting applications.",
     });
+    expect(describeApiError("already_applied")).toEqual({
+      fieldErrors: {},
+      message: "You have already applied to this opportunity. Each volunteer can only apply once.",
+    });
+    expect(describeApiError("already_selected")).toEqual({
+      fieldErrors: {},
+      message: "You have already been selected for this opportunity. Each volunteer can only apply once.",
+    });
+    expect(describeApiError("already_rejected")).toEqual({
+      fieldErrors: {},
+      message: "Your previous application for this opportunity was not selected. Each volunteer can only apply once.",
+    });
+    expect(describeApiError("already_withdrawn")).toEqual({
+      fieldErrors: {},
+      message: "You have already applied to and withdrawn from this opportunity. Each volunteer can only apply once.",
+    });
+    expect(describeApiError("already_waitlisted")).toEqual({
+      fieldErrors: {},
+      message: "You are already on the waitlist for this opportunity. Each volunteer can only apply once.",
+    });
   });
 
   it("falls back to a safe generic message for unknown error codes", () => {
