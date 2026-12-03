@@ -98,7 +98,9 @@ describe("§5A Registration — mandatory identity, contact & matching fields", 
     await fillMandatory(user);
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
-    expect(await screen.findByText("email_already_registered")).toBeInTheDocument();
+    expect(
+      await screen.findByText("This email address is already registered with another account."),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("Full name")).toHaveValue("Aisha Khan");
   });
 

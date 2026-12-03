@@ -1,5 +1,6 @@
 "use client";
 
+import { describeApiError } from "@/lib/registrationErrors";
 import { useState, useEffect, useRef } from "react";
 import { CustomSelect } from "@/components/CustomSelect";
 
@@ -249,12 +250,18 @@ export function RegisterForm({
       clearTimeout(scrollTimeoutRef.current);
     }
     scrollTimeoutRef.current = setTimeout(() => {
-      // 1. Look for the top-most error field/element in the DOM
-      const errorEl = document.querySelector(".field.has-error, .input-error, .field__error, [role='alert']");
+      // 1. Look for the top-most error field/element in the DOM (field errors before alert banner)
+      const errorEl =
+        document.querySelector<HTMLElement>(".has-error, .input-error, .field__error") ??
+        document.querySelector<HTMLElement>("[role='alert']");
       if (errorEl) {
         if (typeof errorEl.scrollIntoView === "function") {
           try {
             errorEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            const input = errorEl.matches("input,select,textarea,button")
+              ? errorEl
+              : errorEl.querySelector<HTMLElement>("input,select,textarea,button");
+            input?.focus({ preventScroll: true });
           } catch {
             // Ignore scroll errors
           }
@@ -350,9 +357,9 @@ export function RegisterForm({
       await registerVolunteer(payload, accessToken);
       saved = true;
     } catch (err) {
-      if (err instanceof ValidationError) {
-        setFieldErrors(err.fieldErrors || {});
-        setError(err.message || "Please correct the highlighted fields");
+      if (err instanceof ValidationError && Object.keys(err.fieldErrors ?? {}).length > 0) {
+        setFieldErrors(err.fieldErrors);
+        setError("Please fix the highlighted fields.");
         scrollToFirstError(err.fieldErrors);
       } else {
         const message = err instanceof Error ? err.message : "unknown_error";
@@ -405,7 +412,12 @@ export function RegisterForm({
             ...errMap,
           }));
         }
-        setError(message);
+        const friendly = describeApiError(message);
+        setError(
+          Object.keys(errMap).length > 0
+            ? "Please fix the highlighted fields."
+            : friendly.message,
+        );
         scrollToFirstError(errMap);
       }
     } finally {

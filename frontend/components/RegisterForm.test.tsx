@@ -4,7 +4,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { RegisterForm } from "./RegisterForm";
 import * as edgeFunctions from "@/lib/edgeFunctions";
 
-vi.mock("@/lib/edgeFunctions");
+vi.mock("@/lib/edgeFunctions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/edgeFunctions")>();
+  return {
+    ...actual,
+    registerVolunteer: vi.fn(),
+  };
+});
 
 async function fillBaseFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Full name"), "Test Volunteer");
@@ -124,7 +130,7 @@ describe("RegisterForm", () => {
     await user.click(screen.getByLabelText("Guardian consent"));
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
-    expect(await screen.findByText("minor_consent_required")).toBeInTheDocument();
+    expect(await screen.findByText("Please fix the highlighted fields.")).toBeInTheDocument();
   });
 
   it("shows empty emergency contact fields before the form has been saved", () => {
@@ -330,6 +336,22 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     expect(await screen.findByText("This identification number is already registered with another account.")).toBeInTheDocument();
+  });
+
+  it("maps HTTP 422 ValidationError with empty fieldErrors to the matching field error", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockRejectedValue(
+      new edgeFunctions.ValidationError({}, "phone_already_registered"),
+    );
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload={true} />);
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
+    await user.type(screen.getByLabelText("CNIC number"), "35202-1234567-1");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    expect(await screen.findByText("This phone number is already registered with another account.")).toBeInTheDocument();
+    expect(screen.queryByText("phone_already_registered")).not.toBeInTheDocument();
   });
 
   it("validates and highlights CNIC number when showCnicUpload is true and submitted empty", async () => {
