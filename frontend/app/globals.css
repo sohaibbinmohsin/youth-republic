@@ -825,7 +825,63 @@ select {
   background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-card);
   padding: 1.25rem 1.35rem; font-size: .88rem;
 }
-@media (min-width: 880px) { .pane__aside { position: sticky; top: 88px; } }
+.pane__aside-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+@media (min-width: 880px) {
+  .pane__aside { position: sticky; top: 88px; }
+  .pane__aside-stack { position: sticky; top: 88px; }
+  .pane__aside-stack .pane__aside { position: static; }
+}
+
+.verification-notice-card {
+  background: var(--st-pend-bg, #FEF9E7);
+  border: 1px solid #E8D5A3;
+  border-radius: var(--radius-card);
+  padding: 1.1rem 1.25rem;
+  font-size: .85rem;
+  color: var(--ink);
+}
+.verification-notice-card--rejected {
+  background: var(--st-neg-bg, #FEF2F2);
+  border-color: #F3C6C6;
+}
+.verification-notice-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.verification-notice-card__head h3 {
+  font-family: "Oswald", sans-serif;
+  font-size: .86rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin: 0;
+  color: var(--ink);
+}
+.verification-notice-card p {
+  margin: 0 0 .75rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  font-size: .84rem;
+}
+.verification-notice-card__cta {
+  background: var(--bg);
+}
+.verification-notice-card__support {
+  margin: .65rem 0 0 !important;
+  font-size: .8rem !important;
+}
+.verification-notice-card__support a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+}
 
 /* Responsive summary card toggling between desktop aside and mobile form inline */
 .apply-aside-desktop {
@@ -836,7 +892,7 @@ select {
 }
 @media (min-width: 880px) {
   .apply-aside-desktop {
-    display: block;
+    display: flex;
   }
   .apply-summary-mobile {
     display: none !important;

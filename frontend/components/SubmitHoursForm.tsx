@@ -9,6 +9,7 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_input: "Please check the date and hours and try again.",
   forbidden: "You're not on this drive, so you can't log hours for it.",
   participation_not_active: "Your place on this drive isn't active, so hours can't be logged.",
+  volunteer_unverified: "Your profile must be verified before you can log hours. If you're facing difficulty, contact support@themohsinproject.org.",
   unauthorized: "Your session has expired. Please sign in again.",
 };
 

@@ -19,6 +19,7 @@ import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
+import { SUPPORT_MAILTO } from "@/components/UnverifiedProfileNoticeCard";
 import PortfolioLoading from "./loading";
 
 const GENDER_OPTIONS = [
@@ -633,6 +634,12 @@ export default function PortfolioPage() {
   }
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "details" || tab === "apps" || tab === "impact") {
+        setActiveTab(tab);
+      }
+    }
     loadAll().finally(() => setSectionsLoading(false));
   }, []);
 
@@ -804,36 +811,73 @@ export default function PortfolioPage() {
       {activeTab === "impact" && (
         <div className="pf-tabpanel">
           {programmes.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "1rem",
-                marginBottom: "1rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <p style={{ margin: 0, fontSize: ".9rem", color: "var(--ink-2)" }}>
-                Every programme you&apos;ve joined, with sessions, hours and status.
-              </p>
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                disabled={loggableProgrammes.length === 0}
-                title={
-                  loggableProgrammes.length === 0
-                    ? "You can log hours once a drive is under way, up to 10 days after it ends."
-                    : undefined
-                }
-                onClick={() => {
-                  setSelectedParticipationForHours(loggableProgrammes[0].participationId);
-                  setShowLogHoursModal(true);
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  marginBottom: "1rem",
+                  flexWrap: "wrap",
                 }}
               >
-                Log hours
-              </button>
-            </div>
+                <p style={{ margin: 0, fontSize: ".9rem", color: "var(--ink-2)" }}>
+                  Every programme you&apos;ve joined, with sessions, hours and status.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  disabled={!isVerified || loggableProgrammes.length === 0}
+                  title={
+                    !isVerified
+                      ? "Verify your profile before logging volunteer hours."
+                      : loggableProgrammes.length === 0
+                      ? "You can log hours once a drive is under way, up to 10 days after it ends."
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (!isVerified || loggableProgrammes.length === 0) return;
+                    setSelectedParticipationForHours(loggableProgrammes[0].participationId);
+                    setShowLogHoursModal(true);
+                  }}
+                >
+                  Log hours
+                </button>
+              </div>
+              {!isVerified && (
+                <div
+                  role="status"
+                  className={`verification-notice-card ${isRejected ? "verification-notice-card--rejected" : ""}`}
+                  style={{ marginBottom: "1rem" }}
+                >
+                  <p style={{ marginBottom: ".4rem" }}>
+                    <strong>Profile verification required to log hours.</strong>{" "}
+                    You can log volunteer hours once your identity has been verified.
+                  </p>
+                  <p className="verification-notice-card__support" style={{ marginTop: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("details")}
+                      style={{
+                        background: "none",
+                        border: 0,
+                        padding: 0,
+                        color: "var(--blue)",
+                        fontWeight: 600,
+                        textDecoration: "underline",
+                        cursor: "pointer",
+                        font: "inherit",
+                      }}
+                    >
+                      Go to Details
+                    </button>{" "}
+                    to check your verification status, or reach out to{" "}
+                    <a href={SUPPORT_MAILTO}>support</a> if you&rsquo;re facing difficulty.
+                  </p>
+                </div>
+              )}
+            </>
           )}
 
           {sectionsLoading ? (
@@ -1349,7 +1393,12 @@ export default function PortfolioPage() {
               </button>
             </div>
             <div className="modal__body">
-              {loggableProgrammes.length === 0 ? (
+              {!isVerified ? (
+                <p className="text-sm text-[var(--ink-2)]">
+                  Your profile must be verified before you can log volunteer hours. Check your verification status on the Details tab, or contact{" "}
+                  <a href={SUPPORT_MAILTO} style={{ color: "var(--blue)", textDecoration: "underline" }}>support</a>.
+                </p>
+              ) : loggableProgrammes.length === 0 ? (
                 <p className="text-sm text-[var(--ink-2)]">
                   None of your drives are open for logging hours right now. You can log hours once a drive
                   is under way, and for up to 10 days after it ends.
