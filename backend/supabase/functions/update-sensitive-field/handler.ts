@@ -1,6 +1,13 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-export type SensitiveFieldName = "dob" | "id_doc_number" | "phone" | "emergency_contact" | "guardian_name" | "guardian_contact";
+export type SensitiveFieldName =
+  | "dob"
+  | "id_doc_number"
+  | "phone"
+  | "emergency_contact"
+  | "guardian_name"
+  | "guardian_contact"
+  | "guardian";
 
 export interface UpdateSensitiveFieldInput {
   volunteerId: string;
@@ -26,6 +33,7 @@ const ALLOWED_FIELDS: readonly SensitiveFieldName[] = [
   "emergency_contact",
   "guardian_name",
   "guardian_contact",
+  "guardian",
 ];
 
 // profile_field_changes.old_value/new_value are text columns — anything
@@ -42,6 +50,70 @@ export async function updateSensitiveField(
 ): Promise<UpdateSensitiveFieldResult> {
   if (!ALLOWED_FIELDS.includes(input.fieldName)) {
     throw new Error("invalid_field");
+  }
+
+  if (input.fieldName === "guardian") {
+    const val = (input.newValue ?? {}) as {
+      guardianName?: unknown;
+      guardianContact?: unknown;
+      guardianConsent?: unknown;
+    };
+    const nextName = typeof val.guardianName === "string" ? val.guardianName.trim() : "";
+    const nextContact = typeof val.guardianContact === "string" ? val.guardianContact.trim() : "";
+    const hasConsent = val.guardianConsent === true;
+    if (!nextName || !nextContact || !hasConsent) {
+      throw new Error("minor_consent_required");
+    }
+
+    const { data: current, error: fetchError } = await supabase
+      .from("volunteers")
+      .select("guardian_name, guardian_contact, guardian_consent_at")
+      .eq("id", input.volunteerId)
+      .single();
+    if (fetchError) throw fetchError;
+
+    const oldName = (current as Record<string, unknown>).guardian_name ?? null;
+    const oldContact = (current as Record<string, unknown>).guardian_contact ?? null;
+    const oldConsentAt = (current as Record<string, unknown>).guardian_consent_at ?? null;
+
+    const { error: updateError } = await supabase
+      .from("volunteers")
+      .update({
+        guardian_name: nextName,
+        guardian_contact: nextContact,
+        guardian_consent_at: oldConsentAt ?? new Date().toISOString(),
+      })
+      .eq("id", input.volunteerId);
+    if (updateError) throw updateError;
+
+    const auditRows: Array<{
+      volunteer_id: string;
+      field_name: "guardian_name" | "guardian_contact";
+      old_value: string;
+      new_value: string;
+    }> = [];
+    if (oldName !== nextName) {
+      auditRows.push({
+        volunteer_id: input.volunteerId,
+        field_name: "guardian_name",
+        old_value: toAuditText(oldName),
+        new_value: nextName,
+      });
+    }
+    if (oldContact !== nextContact) {
+      auditRows.push({
+        volunteer_id: input.volunteerId,
+        field_name: "guardian_contact",
+        old_value: toAuditText(oldContact),
+        new_value: nextContact,
+      });
+    }
+    if (auditRows.length > 0) {
+      const { error: logError } = await supabase.from("profile_field_changes").insert(auditRows);
+      if (logError) throw logError;
+    }
+
+    return { volunteerId: input.volunteerId };
   }
 
   const { data: volunteer, error: fetchError } = await supabase

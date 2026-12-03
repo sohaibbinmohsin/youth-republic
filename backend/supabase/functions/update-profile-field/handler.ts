@@ -1,6 +1,17 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
-export type ProfileFieldName = "city" | "institution" | "degree_program" | "graduation_year" | "availability" | "skills" | "interests" | "profile_picture_url";
+export type ProfileFieldName =
+  | "gender"
+  | "city"
+  | "province"
+  | "country"
+  | "institution"
+  | "degree_program"
+  | "graduation_year"
+  | "availability"
+  | "skills"
+  | "interests"
+  | "profile_picture_url";
 
 export interface UpdateProfileFieldInput {
   fieldName: ProfileFieldName;
@@ -16,7 +27,10 @@ export interface UpdateProfileFieldResult {
 // profile_field_changes (whose field_name check constraint doesn't include
 // them, and shouldn't — that log stays scoped to what it was built for).
 const ALLOWED_FIELDS: readonly ProfileFieldName[] = [
+  "gender",
   "city",
+  "province",
+  "country",
   "institution",
   "degree_program",
   "graduation_year",

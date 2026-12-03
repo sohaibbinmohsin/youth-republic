@@ -8,16 +8,25 @@ import { Select } from "@/components/Select";
 import { RegisterForm } from "@/components/RegisterForm";
 import { SensitiveFieldEditor } from "@/components/SensitiveFieldEditor";
 import { ProfileFieldEditor } from "@/components/ProfileFieldEditor";
-import { CITIES, INSTITUTIONS } from "@/lib/formDatasets";
+import { CITIES, COUNTRIES, INSTITUTIONS, PAKISTAN_PROVINCES } from "@/lib/formDatasets";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
+import { GuardianConsentEditor } from "@/components/GuardianConsentEditor";
 import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
 import { PortfolioDateOfBirthField } from "@/components/PortfolioDateOfBirthField";
 import { OFFICIAL_DOCUMENT_HINT } from "@/components/OfficialDocumentHint";
+import { isMinor } from "@/lib/ageUtils";
 import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import PortfolioLoading from "./loading";
+
+const GENDER_OPTIONS = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
 
 interface VolunteerProfile {
   id: string;
@@ -38,6 +47,9 @@ interface VolunteerProfile {
   identity_rejection_reason?: string | null;
   created_at: string;
   emergency_contact?: { name: string; phone: string } | null;
+  guardian_name?: string | null;
+  guardian_contact?: string | null;
+  guardian_consent_at?: string | null;
   is_unregistered?: boolean;
   profile_picture_url?: string | null;
 }
@@ -298,7 +310,7 @@ export default function PortfolioPage() {
     try {
       const query = supabase
         .from("volunteers")
-        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, profile_picture_url")
+        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
         .eq("auth_user_id", authUserId);
       const result = typeof (query as any).maybeSingle === "function"
         ? await (query as any).maybeSingle()
@@ -1205,6 +1217,17 @@ export default function PortfolioPage() {
                 />
               </div>
 
+              <ProfileFieldEditor
+                fieldName="gender"
+                fieldLabel="Gender"
+                currentValue={volunteer.gender ?? ""}
+                accessToken={accessToken}
+                options={GENDER_OPTIONS}
+                required
+                placeholder="Select gender…"
+                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, gender: String(newValue) } : v))}
+              />
+
               <PortfolioIdentityFields
                 idDocType={volunteer.id_doc_type}
                 idDocNumber={volunteer.id_doc_number ?? ""}
@@ -1232,6 +1255,30 @@ export default function PortfolioPage() {
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, city: String(newValue) } : v))}
               />
 
+              <div className="grid-2 portfolio-pair">
+                <ProfileFieldEditor
+                  fieldName="province"
+                  fieldLabel="Province"
+                  currentValue={volunteer.province ?? ""}
+                  accessToken={accessToken}
+                  dataset={PAKISTAN_PROVINCES}
+                  required
+                  placeholder="e.g. Punjab"
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, province: String(newValue) } : v))}
+                />
+
+                <ProfileFieldEditor
+                  fieldName="country"
+                  fieldLabel="Country"
+                  currentValue={volunteer.country ?? ""}
+                  accessToken={accessToken}
+                  dataset={COUNTRIES}
+                  required
+                  placeholder="Pakistan"
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, country: String(newValue) } : v))}
+                />
+              </div>
+
               <ProfileFieldEditor
                 fieldName="institution"
                 fieldLabel="Institution / University"
@@ -1258,6 +1305,29 @@ export default function PortfolioPage() {
                 accessToken={accessToken}
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, emergency_contact: newValue } : v))}
               />
+
+              {volunteer.dob && isMinor(volunteer.dob) && (
+                <GuardianConsentEditor
+                  currentValue={{
+                    guardianName: volunteer.guardian_name ?? "",
+                    guardianContact: volunteer.guardian_contact ?? "",
+                    guardianConsent: Boolean(volunteer.guardian_consent_at),
+                  }}
+                  accessToken={accessToken}
+                  onUpdated={(next) =>
+                    setVolunteer((v) =>
+                      v
+                        ? {
+                            ...v,
+                            guardian_name: next.guardianName,
+                            guardian_contact: next.guardianContact,
+                            guardian_consent_at: v.guardian_consent_at ?? new Date().toISOString(),
+                          }
+                        : v,
+                    )
+                  }
+                />
+              )}
             </div>
           )}
         </div>

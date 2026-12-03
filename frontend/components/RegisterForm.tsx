@@ -123,14 +123,32 @@ export function RegisterForm({
   const minor = form.dob !== "" && isMinor(form.dob);
   const showGuardianFields = minor;
 
-  // Auto set document type to b_form for minors, and cnic for adults if previously b_form
+  // When switching between adult and minor DOB:
+  // - Entering minor DOB defaults to b_form only if the user hasn't picked a doc number yet on the default cnic
+  // - Switching back to adult DOB resets b_form to cnic and clears any stale guardian errors
+  const prevMinorRef = useRef(minor);
   useEffect(() => {
-    if (minor && form.idDocType !== "b_form") {
-      setForm((prev) => ({ ...prev, idDocType: "b_form" }));
-    } else if (!minor && form.idDocType === "b_form") {
-      setForm((prev) => ({ ...prev, idDocType: "cnic" }));
+    const wasMinor = prevMinorRef.current;
+    prevMinorRef.current = minor;
+
+    if (minor && !wasMinor) {
+      setForm((prev) =>
+        prev.idDocType === "cnic" && !prev.idDocNumber.trim()
+          ? { ...prev, idDocType: "b_form" }
+          : prev,
+      );
+    } else if (!minor) {
+      setForm((prev) => (prev.idDocType === "b_form" ? { ...prev, idDocType: "cnic" } : prev));
+      setFieldErrors((prev) => {
+        if (!prev.guardianName && !prev.guardianContact && !prev.guardianConsent) return prev;
+        const next = { ...prev };
+        delete next.guardianName;
+        delete next.guardianContact;
+        delete next.guardianConsent;
+        return next;
+      });
     }
-  }, [minor, form.idDocType]);
+  }, [minor]);
 
   function updateField<K extends keyof typeof form>(key: K, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -169,9 +187,24 @@ export function RegisterForm({
     checkRequired("country", "Country");
     checkRequired("degreeProgram", "Degree program");
 
+    if (minor) {
+      if (!guardian.guardianName.trim()) {
+        errors.guardianName = "Guardian name is required";
+        missingLabels.push("Guardian name");
+      }
+      if (!guardian.guardianContact.trim()) {
+        errors.guardianContact = "Guardian contact is required";
+        missingLabels.push("Guardian contact");
+      }
+      if (!guardian.guardianConsent) {
+        errors.guardianConsent = "Guardian consent is required for volunteers under 18";
+        missingLabels.push("Guardian consent");
+      }
+    }
+
     if (showCnicUpload) {
       if (!minor && form.idDocType === "b_form") {
-        errors.idDocType = "B-Form is only allowed for volunteers 18 years or younger";
+        errors.idDocType = "B-Form is only allowed for volunteers under 18";
         missingLabels.push("Document type");
       }
       const docLabel =
@@ -305,7 +338,13 @@ export function RegisterForm({
         idDocNumber: form.idDocNumber.trim() || undefined,
         idDocAttachmentId: resolvedAttachmentId,
         emergencyContact: { name: emergencyName, phone: emergencyPhone },
-        ...(showGuardianFields ? guardian : {}),
+        ...(showGuardianFields
+          ? {
+              guardianName: guardian.guardianName.trim(),
+              guardianContact: guardian.guardianContact.trim(),
+              guardianConsent: guardian.guardianConsent,
+            }
+          : {}),
       };
 
       await registerVolunteer(payload, accessToken);
@@ -605,11 +644,11 @@ export function RegisterForm({
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
             <div>
               <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 600, color: "var(--ink)" }}>
-                {minor ? "B-Form Details & Document" : "Identity Details & Document"}
+                Identity Details &amp; Document
               </h4>
               <p style={{ margin: "0.2rem 0 0", fontSize: "0.8rem", color: "var(--ink-2)" }}>
                 {minor
-                  ? "Minors under 18 provide a B-Form number and document scan for verification."
+                  ? "Provide your identification details (B-Form, CNIC, or Passport) and attach your document for verification."
                   : "Provide your identification details (CNIC or Passport) and attach your document for verification."}
               </p>
             </div>
@@ -637,7 +676,11 @@ export function RegisterForm({
                 error={!!fieldErrors.idDocType}
                 options={
                   minor
-                    ? [{ value: "b_form", label: "B-Form (Child Registration Certificate)" }]
+                    ? [
+                        { value: "b_form", label: "B-Form (Child Registration Certificate)" },
+                        { value: "cnic", label: "CNIC (National Identity Card)" },
+                        { value: "passport", label: "Passport" },
+                      ]
                     : [
                         { value: "cnic", label: "CNIC (National Identity Card)" },
                         { value: "passport", label: "Passport" },

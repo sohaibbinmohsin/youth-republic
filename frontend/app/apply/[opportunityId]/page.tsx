@@ -16,6 +16,7 @@ import { computeOpportunityStatus } from "@/lib/opportunityStatus";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import ApplyLoading from "./loading";
 import { isEmailVerified } from "@/lib/emailVerification";
+import { isMinor } from "@/lib/ageUtils";
 
 export default function ApplyPage({ params }: { params: Promise<{ opportunityId: string }> }) {
   const { opportunityId } = use(params);
@@ -74,6 +75,11 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             ? v.emergency_contact as { name?: string; phone?: string }
             : null;
 
+          const hasMinorConsent =
+            !v.dob ||
+            !isMinor(v.dob) ||
+            Boolean(v.guardian_name?.trim() && v.guardian_contact?.trim() && v.guardian_consent_at);
+
           const isComplete = Boolean(
             v.full_name?.trim() &&
             v.email?.trim() &&
@@ -85,7 +91,8 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             v.country?.trim() &&
             v.institution?.trim() &&
             v.degree_program?.trim() &&
-            v.id_doc_number?.trim()
+            v.id_doc_number?.trim() &&
+            hasMinorConsent
           );
 
           loadedProfile = {

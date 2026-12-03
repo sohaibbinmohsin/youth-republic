@@ -260,6 +260,12 @@ export const ApplyForm = forwardRef<
 
   const isMinorApplicant = Boolean(profileDraft.dob && isMinor(profileDraft.dob));
 
+  useEffect(() => {
+    if (!isMinorApplicant && profileDraft.idDocType === "b_form") {
+      setProfileDraft((prev) => (prev.idDocType === "b_form" ? { ...prev, idDocType: "cnic" } : prev));
+    }
+  }, [isMinorApplicant, profileDraft.idDocType]);
+
   async function uploadFilesForField(field: FieldDef): Promise<string[]> {
     const files = filesByField[field.id] ?? [];
     const ids: string[] = [];
@@ -412,9 +418,8 @@ export const ApplyForm = forwardRef<
           if (!profileDraft.guardianConsent) {
             currentErrors.guardianConsent = "Guardian consent is required for volunteers under 18";
           }
-          if (profileDraft.idDocType !== "b_form") {
-            currentErrors.idDocType = "Volunteers under 18 must provide a B-Form";
-          }
+        } else if (profileDraft.idDocType === "b_form") {
+          currentErrors.idDocType = "B-Form is only allowed for volunteers under 18";
         }
       }
 
@@ -780,10 +785,13 @@ export const ApplyForm = forwardRef<
                 error={!!fieldErrors.idDocType}
                 options={
                   isMinorApplicant
-                    ? [{ value: "b_form", label: "B-Form (Under 18)" }]
+                    ? [
+                        { value: "b_form", label: "B-Form (Child Registration Certificate)" },
+                        { value: "cnic", label: "CNIC (National Identity Card)" },
+                        { value: "passport", label: "Passport" },
+                      ]
                     : [
-                        { value: "cnic", label: "CNIC (Adult)" },
-                        { value: "b_form", label: "B-Form (Under 18)" },
+                        { value: "cnic", label: "CNIC (National Identity Card)" },
                         { value: "passport", label: "Passport" },
                       ]
                 }
@@ -830,6 +838,11 @@ export const ApplyForm = forwardRef<
               guardianName={profileDraft.guardianName}
               guardianContact={profileDraft.guardianContact}
               guardianConsent={profileDraft.guardianConsent}
+              errors={{
+                guardianName: fieldErrors.guardianName,
+                guardianContact: fieldErrors.guardianContact,
+                guardianConsent: fieldErrors.guardianConsent,
+              }}
               onChange={(val: GuardianConsentValue) => {
                 setProfileDraft((prev) => {
                   const next = {
@@ -841,6 +854,15 @@ export const ApplyForm = forwardRef<
                   updateDraftLocally(answers, next);
                   return next;
                 });
+                if (fieldErrors.guardianName || fieldErrors.guardianContact || fieldErrors.guardianConsent) {
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.guardianName;
+                    delete next.guardianContact;
+                    delete next.guardianConsent;
+                    return next;
+                  });
+                }
               }}
             />
           )}

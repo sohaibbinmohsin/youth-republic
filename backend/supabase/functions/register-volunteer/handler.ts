@@ -73,12 +73,13 @@ export async function registerVolunteer(
   const isMinor = minorCheck === true;
 
   if (isMinor) {
-    const hasConsent = Boolean(input.guardianName && input.guardianContact && input.guardianConsent);
+    const hasConsent = Boolean(
+      input.guardianName?.trim() &&
+      input.guardianContact?.trim() &&
+      input.guardianConsent,
+    );
     if (!hasConsent) {
       throw new Error("minor_consent_required");
-    }
-    if (input.idDocType && input.idDocType !== "b_form") {
-      throw new Error("b_form_required_for_minor");
     }
   } else {
     if (input.idDocType === "b_form") {

@@ -105,3 +105,54 @@ Deno.test("updateSensitiveField accepts a structured object for emergency_contac
     .single();
   assertEquals(logRow!.new_value, JSON.stringify({ name: "Fatima Khan", phone: "0300-9999999" }));
 });
+
+Deno.test("updateSensitiveField updates guardian name, contact, and consent atomically and audits changes", async () => {
+  const supabase = testClient();
+  const volunteer = await makeVolunteer(supabase);
+
+  await updateSensitiveField(supabase, {
+    volunteerId: volunteer.id,
+    fieldName: "guardian",
+    newValue: {
+      guardianName: "Parent Name",
+      guardianContact: "0300-9999999",
+      guardianConsent: true,
+    },
+  });
+
+  const { data: updated } = await supabase
+    .from("volunteers")
+    .select("guardian_name, guardian_contact, guardian_consent_at")
+    .eq("id", volunteer.id)
+    .single();
+  assertEquals(updated!.guardian_name, "Parent Name");
+  assertEquals(updated!.guardian_contact, "0300-9999999");
+  assertEquals(typeof updated!.guardian_consent_at, "string");
+
+  const { data: logRows } = await supabase
+    .from("profile_field_changes")
+    .select("field_name, new_value")
+    .eq("volunteer_id", volunteer.id)
+    .in("field_name", ["guardian_name", "guardian_contact"]);
+  assertEquals(logRows?.length, 2);
+});
+
+Deno.test("updateSensitiveField rejects incomplete guardian consent", async () => {
+  const supabase = testClient();
+  const volunteer = await makeVolunteer(supabase);
+
+  await assertRejects(
+    () =>
+      updateSensitiveField(supabase, {
+        volunteerId: volunteer.id,
+        fieldName: "guardian",
+        newValue: {
+          guardianName: "Parent Name",
+          guardianContact: "0300-9999999",
+          guardianConsent: false,
+        },
+      }),
+    Error,
+    "minor_consent_required",
+  );
+});

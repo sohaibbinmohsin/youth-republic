@@ -164,6 +164,27 @@ describe("updateSensitiveField", () => {
     const [, init] = lastCall();
     expect(JSON.parse(init.body).fieldName).toBe("id_doc_number");
   });
+
+  it("accepts the guardian field name for atomic guardian updates", async () => {
+    (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+      new Response(JSON.stringify({ volunteerId: "v1" }), { status: 200 }),
+    );
+
+    const result = await updateSensitiveField(
+      {
+        fieldName: "guardian",
+        newValue: { guardianName: "Parent", guardianContact: "0300-1234567", guardianConsent: true },
+      },
+      "session-token",
+    );
+
+    expect(result.volunteerId).toBe("v1");
+    const [, init] = lastCall();
+    expect(JSON.parse(init.body)).toEqual({
+      fieldName: "guardian",
+      newValue: { guardianName: "Parent", guardianContact: "0300-1234567", guardianConsent: true },
+    });
+  });
 });
 
 describe("updateProfileField", () => {
@@ -182,6 +203,22 @@ describe("updateProfileField", () => {
     await updateProfileField({ fieldName: "degree_program", newValue: "BS Computer Science" }, "session-token");
     const [, init] = lastCall();
     expect(JSON.parse(init.body)).toEqual({ fieldName: "degree_program", newValue: "BS Computer Science" });
+  });
+
+  it("posts gender, province, and country updates", async () => {
+    for (const [fieldName, newValue] of [
+      ["gender", "female"],
+      ["province", "Punjab"],
+      ["country", "Pakistan"],
+    ] as const) {
+      (fetch as ReturnType<typeof vi.fn>).mockClear();
+      (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(
+        new Response(JSON.stringify({ volunteerId: "vol-1" }), { status: 200 }),
+      );
+      await updateProfileField({ fieldName, newValue }, "session-token");
+      const [, init] = lastCall();
+      expect(JSON.parse(init.body)).toEqual({ fieldName, newValue });
+    }
   });
 });
 
