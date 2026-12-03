@@ -464,7 +464,10 @@ describe("PortfolioPage", () => {
     expect(contactRow).toHaveClass("grid-2");
     expect(contactRow).toContainElement(dob);
     expect(screen.getByLabelText("City")).toBeInTheDocument();
-    expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
+    expect(screen.getByLabelText("Province")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Country")).toHaveValue("Pakistan");
+    expect(screen.getByLabelText("Country")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Institution")).toBeInTheDocument();
     const degree = screen.getByLabelText("Degree program");
     expect(degree).toHaveValue("BSc Computer Science");
     expect(degree).not.toHaveAttribute("readonly");

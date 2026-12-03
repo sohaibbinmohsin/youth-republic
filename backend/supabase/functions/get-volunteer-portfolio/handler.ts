@@ -44,6 +44,7 @@ export interface Portfolio {
     volunteerCode: string;
     city: string;
     institution: string;
+    institutionBranch: string | null;
     chapterName: string | null;
     memberSince: string;
     status: string; // pending_verification | active | inactive | rejected
@@ -106,7 +107,7 @@ export async function getVolunteerPortfolio(
   // 1. Volunteer self + newest chapter link.
   const { data: volunteerRow, error: volunteerError } = await supabase
     .from("volunteers")
-    .select("id, full_name, volunteer_code, city, institution, status, identity_rejection_reason, created_at")
+    .select("id, full_name, volunteer_code, city, institution, institution_branch, status, identity_rejection_reason, created_at")
     .eq("id", volunteerId)
     .single();
   if (volunteerError || !volunteerRow) throw new Error("not_found");
@@ -258,6 +259,7 @@ export async function getVolunteerPortfolio(
       volunteerCode: volunteer.volunteer_code as string,
       city: volunteer.city as string,
       institution: volunteer.institution as string,
+      institutionBranch: (volunteer.institution_branch ?? null) as string | null,
       chapterName,
       memberSince: volunteer.created_at as string,
       status: volunteer.status as string,

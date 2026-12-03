@@ -15,6 +15,7 @@ export interface VolunteerDetail {
   city: string;
   province: string;
   institution: string;
+  institutionBranch: string | null;
   status: string;
   applications: Array<{
     id: string;
@@ -51,7 +52,7 @@ export async function getVolunteerDetail(
 
   const { data: volunteer, error: volunteerError } = await supabase
     .from("volunteers")
-    .select("id, volunteer_code, full_name, email, phone, city, province, institution, status")
+    .select("id, volunteer_code, full_name, email, phone, city, province, institution, institution_branch, status")
     .eq("id", input.volunteerId)
     .single();
   if (volunteerError) throw volunteerError;
@@ -104,6 +105,7 @@ export async function getVolunteerDetail(
     city: volunteer!.city as string,
     province: volunteer!.province as string,
     institution: volunteer!.institution as string,
+    institutionBranch: (volunteer!.institution_branch ?? null) as string | null,
     status: volunteer!.status as string,
     applications: (applicationRows ?? []).map((r) => ({
       id: r.id as string,

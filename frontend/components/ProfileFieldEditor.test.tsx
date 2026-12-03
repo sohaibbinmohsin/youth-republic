@@ -24,12 +24,12 @@ describe("ProfileFieldEditor", () => {
 
     await waitFor(() => {
       expect(edgeFunctions.updateProfileField).toHaveBeenCalledWith({ fieldName: "institution", newValue: "IBA" }, "t");
-      expect(onUpdated).toHaveBeenCalledWith("IBA");
+      expect(onUpdated).toHaveBeenCalledWith("IBA", { volunteerId: "vol-1" });
     });
   });
 });
 
-describe("ProfileFieldEditor — dataset + required", () => {
+describe("ProfileFieldEditor — dataset + required + strict", () => {
   beforeEach(() => vi.mocked(edgeFunctions.updateProfileField).mockReset());
 
   it("renders a typeahead when given a dataset and blocks an empty required save", async () => {
@@ -54,4 +54,29 @@ describe("ProfileFieldEditor — dataset + required", () => {
     expect(screen.getByText("City is required.")).toBeInTheDocument();
     expect(edgeFunctions.updateProfileField).not.toHaveBeenCalled();
   });
-})
+
+  it("blocks saving arbitrary text in strict mode", async () => {
+    const onUpdated = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ProfileFieldEditor
+        fieldName="city"
+        fieldLabel="City"
+        currentValue="Lahore"
+        accessToken="t"
+        dataset={[{ id: "lahore", label: "Lahore" }, { id: "karachi", label: "Karachi" }]}
+        strict
+        required
+        onUpdated={onUpdated}
+      />,
+    );
+
+    const input = screen.getByLabelText("City");
+    await user.clear(input);
+    await user.type(input, "Atlantis");
+    await user.click(screen.getByRole("button", { name: /^save/i }));
+
+    expect(screen.getByText("Please select a valid city from the list.")).toBeInTheDocument();
+    expect(edgeFunctions.updateProfileField).not.toHaveBeenCalled();
+  });
+});

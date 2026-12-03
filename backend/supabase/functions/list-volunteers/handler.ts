@@ -22,6 +22,7 @@ export interface VolunteerSummary {
   city: string;
   province: string;
   institution: string;
+  institutionBranch: string | null;
   status: string;
 }
 
@@ -47,7 +48,7 @@ export async function listVolunteers(
 
   let query = supabase
     .from("volunteers")
-    .select("id, volunteer_code, full_name, email, phone, city, province, institution, status", { count: "exact" })
+    .select("id, volunteer_code, full_name, email, phone, city, province, institution, institution_branch, status", { count: "exact" })
     .in("id", volunteerIds);
 
   if (input.city) query = query.eq("city", input.city);
@@ -56,7 +57,9 @@ export async function listVolunteers(
   if (input.status) query = query.eq("status", input.status);
   if (input.search) {
     const term = `%${input.search}%`;
-    query = query.or(`full_name.ilike.${term},email.ilike.${term},phone.ilike.${term},volunteer_code.ilike.${term}`);
+    query = query.or(
+      `full_name.ilike.${term},email.ilike.${term},phone.ilike.${term},volunteer_code.ilike.${term},institution.ilike.${term},institution_branch.ilike.${term}`,
+    );
   }
 
   const { data, error, count } = await query.order("full_name", { ascending: true }).range(offset, offset + limit - 1);
@@ -72,6 +75,7 @@ export async function listVolunteers(
       city: v.city as string,
       province: v.province as string,
       institution: v.institution as string,
+      institutionBranch: (v.institution_branch ?? null) as string | null,
       status: v.status as string,
     })),
     total: count ?? 0,

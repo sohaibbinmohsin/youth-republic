@@ -33,9 +33,8 @@ async function fillMandatory(user: ReturnType<typeof userEvent.setup>, dob = "19
   await user.type(screen.getByLabelText("Date of birth"), dob);
   await user.selectOptions(screen.getByLabelText("Gender"), "female");
   await user.type(screen.getByLabelText("City"), "Lahore");
-  await user.type(screen.getByLabelText("Province"), "Punjab");
-  await user.type(screen.getByLabelText("Country"), "Pakistan");
   await user.type(screen.getByLabelText("Institution"), "LUMS");
+  await user.click(await screen.findByRole("option", { name: /Lahore University of Management Sciences/i }));
   await user.type(screen.getByLabelText("Degree program"), "BSc CS");
   await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
   await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
@@ -71,7 +70,7 @@ describe("§5A Registration — mandatory identity, contact & matching fields", 
           city: "Lahore",
           province: "Punjab",
           country: "Pakistan",
-          institution: "LUMS",
+          institution: "Lahore University of Management Sciences (LUMS)",
           degreeProgram: "BSc CS",
         }),
         ACCESS_TOKEN,
