@@ -17,9 +17,14 @@ export async function handler(req: Request): Promise<Response> {
   }
 
   try {
-    const { volunteerId, authUserId } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"));
+    const { volunteerId, authUserId, emailConfirmedAt } = await verifyVolunteerToken(supabase, req.headers.get("Authorization"));
     const input = await req.json();
-    const result = await applyToOpportunity(supabase, { ...input, volunteerId, authUserId });
+    const result = await applyToOpportunity(supabase, {
+      ...input,
+      volunteerId,
+      authUserId,
+      emailVerified: Boolean(emailConfirmedAt),
+    });
     return new Response(JSON.stringify(result), {
       status: 201,
       headers: { "Content-Type": "application/json", ...corsHeaders },
@@ -35,7 +40,7 @@ export async function handler(req: Request): Promise<Response> {
     }
     const status = message === "unauthorized"
       ? 401
-      : message === "forbidden"
+      : message === "forbidden" || message === "email_unverified"
       ? 403
       : message === "not_found"
       ? 404

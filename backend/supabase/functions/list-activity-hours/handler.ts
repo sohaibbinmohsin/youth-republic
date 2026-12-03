@@ -2,10 +2,16 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
 import { readScopeChapterIds } from "../_shared/opportunityChapter.ts";
 
+function one<T>(value: T | T[] | null | undefined): T | null {
+  if (Array.isArray(value)) return value[0] ?? null;
+  return value ?? null;
+}
+
 export interface ListActivityHoursInput {
   organizationId: string;
   activityType?: string;
   participationStatus?: string;
+  ids?: string[];
   limit?: number;
   offset?: number;
 }
@@ -22,6 +28,11 @@ export interface ActivityListRow {
   hoursVerified: number | null;
   verificationStatus: string;
   adminNotes: string | null;
+  volunteerId?: string | null;
+  volunteerEmail?: string | null;
+  volunteerCity?: string | null;
+  chapterId?: string | null;
+  opportunityCity?: string | null;
 }
 
 export interface ListActivityHoursResult {
@@ -38,7 +49,12 @@ export async function listActivityHours(
     throw new Error("forbidden");
   }
 
-  const limit = Math.min(input.limit ?? 25, 100);
+  const ids = Array.isArray(input.ids)
+    ? input.ids.filter((id): id is string => typeof id === "string" && id.length > 0).slice(0, 100)
+    : null;
+  if (ids && ids.length === 0) return { activity: [], total: 0 };
+
+  const limit = Math.min(input.limit ?? (ids ? ids.length : 25), 100);
   const offset = input.offset ?? 0;
 
   let opportunityIdFilter: string[] | null = null;
@@ -83,10 +99,11 @@ export async function listActivityHours(
   let query = supabase
     .from("activity_hours")
     .select(
-      "id, role, activity_date, hours_submitted, hours_verified, verification_status, admin_notes, volunteers(full_name, volunteer_code), opportunities(name, type)",
+      "id, role, activity_date, hours_submitted, hours_verified, verification_status, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
       { count: "exact" },
     )
     .eq("organization_id", input.organizationId);
+  if (ids) query = query.in("id", ids);
   if (opportunityIdFilter) query = query.in("opportunity_id", opportunityIdFilter);
   if (participationIdFilter) query = query.in("participation_id", participationIdFilter);
 
@@ -95,21 +112,27 @@ export async function listActivityHours(
 
   return {
     activity: (data ?? []).map((r) => {
-      const vol = r.volunteers as unknown as { full_name?: string; volunteer_code?: string } | null;
+      const vol = one(r.volunteers) as { id?: string; full_name?: string; volunteer_code?: string; email?: string; city?: string } | null;
+      const opp = one(r.opportunities) as { name?: string; type?: string; chapter_id?: string | null; city?: string | null } | null;
       return {
         id: r.id as string,
         volunteerCode: vol?.volunteer_code ?? null,
         volunteerName: vol?.full_name ?? "",
-        opportunityName: (r.opportunities as unknown as { name: string })?.name ?? "",
-      activityType: (r.opportunities as unknown as { type: string })?.type ?? "",
-      role: r.role as string | null,
-      activityDate: r.activity_date as string,
-      hoursSubmitted: r.hours_submitted as number,
-      hoursVerified: r.hours_verified as number | null,
-      verificationStatus: r.verification_status as string,
-      adminNotes: r.admin_notes as string | null,
-    };
-  }),
+        volunteerId: vol?.id ?? null,
+        volunteerEmail: vol?.email ?? null,
+        volunteerCity: vol?.city ?? null,
+        opportunityName: opp?.name ?? "",
+        activityType: opp?.type ?? "",
+        chapterId: opp?.chapter_id ?? null,
+        opportunityCity: opp?.city ?? null,
+        role: r.role as string | null,
+        activityDate: r.activity_date as string,
+        hoursSubmitted: r.hours_submitted as number,
+        hoursVerified: r.hours_verified as number | null,
+        verificationStatus: r.verification_status as string,
+        adminNotes: r.admin_notes as string | null,
+      };
+    }),
     total: count ?? 0,
   };
 }

@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import OpportunityDetailPage, { generateMetadata } from "./page";
 import { fetchOpportunityServer } from "@/lib/opportunityDataServer";
@@ -63,6 +63,50 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
   });
 });
 
+describe("OpportunityDetailPage key details", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("lists every city under Cities and keeps a single city under City", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-cities",
+      name: "Ramazan Dastarkhawan",
+      type: "community",
+      city: "Lahore, Karachi, Islamabad",
+      location: "Lahore, Karachi, Islamabad · Community Hall",
+      venue: "Community Hall",
+      is_online: false,
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as any);
+
+    const many = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-cities" }) });
+    const { unmount } = render(many);
+    const facts = document.querySelector(".facts") as HTMLElement;
+    expect(within(facts).getByText("Cities")).toBeInTheDocument();
+    expect(within(facts).getByText("Lahore, Karachi, Islamabad")).toBeInTheDocument();
+    expect(within(facts).queryByText("Multiple cities")).not.toBeInTheDocument();
+    expect(document.querySelector(".detail__meta")).toHaveTextContent("Multiple cities");
+    unmount();
+
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-one",
+      name: "Beach Cleanup",
+      type: "environment",
+      city: "Karachi",
+      location: "Karachi",
+      is_online: false,
+      organizations: { name: "Green Crescent", brand_color: "#0B7A3B", logo_url: null },
+    } as any);
+
+    const one = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-one" }) });
+    render(one);
+    const oneFacts = document.querySelector(".facts") as HTMLElement;
+    expect(within(oneFacts).getByText("City")).toBeInTheDocument();
+    expect(within(oneFacts).getByText("Karachi")).toBeInTheDocument();
+  });
+});
+
 describe("OpportunityDetailPage share metadata", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -109,5 +153,52 @@ describe("OpportunityDetailPage share metadata", () => {
     vi.mocked(fetchOpportunityServer).mockResolvedValueOnce(null);
     const meta = await generateMetadata({ params: Promise.resolve({ id: "missing" }) });
     expect(meta).toEqual({});
+  });
+});
+
+describe("OpportunityDetailPage cover", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("keeps the home poster under a cover so a failed image cannot show a broken icon", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-funfair",
+      name: "Funfair Fundraising",
+      type: "environment",
+      cover_image_url: "https://assets.yr.org/opportunity_covers/funfair/missing.webp",
+      organizations: { name: "Green Crescent", brand_color: "#0B7A3B", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-funfair" }) });
+    const { container } = render(jsx);
+    const frame = container.querySelector(".detail-cover__frame") as HTMLElement;
+
+    expect(frame.querySelector("img")).toBeNull();
+    expect(frame.querySelector(".duotone-poster.env")).toBeInTheDocument();
+    const photo = frame.querySelector(".detail-cover__photo") as HTMLElement;
+    expect(photo).toHaveAttribute("role", "img");
+    expect(photo).toHaveAttribute("aria-label", "Funfair Fundraising");
+    expect(photo.style.backgroundImage).toContain("funfair/missing.webp");
+    expect(container.querySelector(".detail-cover__top-tag")).toHaveTextContent("Environment");
+    expect(container.querySelector(".detail-cover__org-badge")).toHaveTextContent("Green Crescent");
+    expect(screen.getByRole("heading", { name: "Funfair Fundraising" })).toBeInTheDocument();
+  });
+
+  it("shows only the home poster when a drive has no cover", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-plain",
+      name: "Beach Cleanup",
+      type: "environment",
+      cover_image_url: "  ",
+      organizations: { name: "Green Crescent", brand_color: "#0B7A3B", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-plain" }) });
+    const { container } = render(jsx);
+    const frame = container.querySelector(".detail-cover__frame") as HTMLElement;
+    expect(frame.querySelector(".duotone-poster.env")).toBeInTheDocument();
+    expect(frame.querySelector(".detail-cover__photo")).toBeNull();
+    expect(frame.querySelector("img")).toBeNull();
   });
 });

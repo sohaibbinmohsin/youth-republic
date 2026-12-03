@@ -104,6 +104,9 @@ input[type="checkbox"]:checked::after {
 .btn--ghost:disabled:hover { border-color: var(--line); }
 .btn--sm { padding: .5rem .8rem; font-size: .85rem; }
 .btn--block { width: 100%; }
+@media (max-width: 879px) {
+  .btn--block-mobile { width: 100%; }
+}
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
 
 /* ---------- CHROME ---------- */
@@ -208,6 +211,15 @@ input[type="checkbox"]:checked::after {
 .site-footer h4 { font: 700 0.75rem/1 "Oswald", sans-serif; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(255, 255, 255, 0.7) !important; margin-bottom: 0.75rem; }
 .site-footer a { color: rgba(255, 255, 255, 0.9) !important; text-decoration: none !important; transition: color 0.15s ease; display: inline-block; }
 .site-footer a:hover { color: #ffffff !important; text-decoration: underline !important; }
+.site-footer a.mohsin-credit,
+.site-footer a.mohsin-credit:hover {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 600;
+  color: #ffffff !important;
+  text-decoration: none !important;
+}
 .site-footer p { color: rgba(255, 255, 255, 0.85) !important; }
 
 /* ---------- HUB list + filters ---------- */
@@ -687,6 +699,14 @@ select {
   object-fit: cover;
   display: block;
 }
+.detail-cover__photo {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}
 .detail-cover__frame .duotone-poster {
   padding: 2rem;
   border-radius: var(--radius-card);
@@ -805,7 +825,63 @@ select {
   background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-card);
   padding: 1.25rem 1.35rem; font-size: .88rem;
 }
-@media (min-width: 880px) { .pane__aside { position: sticky; top: 88px; } }
+.pane__aside-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+@media (min-width: 880px) {
+  .pane__aside { position: sticky; top: 88px; }
+  .pane__aside-stack { position: sticky; top: 88px; }
+  .pane__aside-stack .pane__aside { position: static; }
+}
+
+.verification-notice-card {
+  background: var(--bg-2);
+  border: 1px solid var(--blue);
+  border-radius: var(--radius-card);
+  padding: 1.1rem 1.25rem;
+  font-size: .85rem;
+  color: var(--ink);
+}
+.verification-notice-card--rejected {
+  border-color: var(--blue);
+}
+.verification-notice-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.verification-notice-card__head h3 {
+  font-family: "Oswald", sans-serif;
+  font-size: .86rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin: 0;
+  color: var(--ink);
+}
+.verification-notice-card p {
+  margin: 0 0 .75rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  font-size: .84rem;
+}
+.verification-notice-card__cta {
+  background: var(--bg);
+}
+.verification-notice-card__support {
+  margin: .65rem 0 0 !important;
+  font-size: .8rem !important;
+  text-align: center;
+}
+.verification-notice-card__support a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+}
 
 /* Responsive summary card toggling between desktop aside and mobile form inline */
 .apply-aside-desktop {
@@ -816,7 +892,7 @@ select {
 }
 @media (min-width: 880px) {
   .apply-aside-desktop {
-    display: block;
+    display: flex;
   }
   .apply-summary-mobile {
     display: none !important;
@@ -905,6 +981,22 @@ select {
 .auth-head h1 { font-size: 2.2rem; margin-bottom: .35rem; }
 .auth-head > p { color: var(--ink-2); margin: 0 0 1.5rem; max-width: 100%; width: 100%; }
 .notice { background: var(--st-prog-bg); color: var(--st-prog-fg); border-radius: var(--radius-card); padding: .8rem 1rem; font-size: .9rem; margin-bottom: 1.25rem; }
+.confirm-note {
+  background: var(--st-pend-bg);
+  color: var(--st-pend-fg);
+  border-radius: var(--radius-card);
+  padding: .9rem 1rem;
+  margin-bottom: 1.25rem;
+  font-size: .95rem;
+}
+.confirm-note p { margin: 0 0 .35rem; }
+.confirm-note p:last-child { margin-bottom: 0; }
+button.pill {
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+}
+button.pill:disabled { cursor: not-allowed; opacity: .6; }
 .steps { display: flex; gap: .6rem; align-items: center; font-size: .78rem; color: var(--ink-2); margin-bottom: 1.25rem; font-family: "Oswald", sans-serif; letter-spacing: .06em; text-transform: uppercase; }
 .steps .s { display: inline-flex; align-items: center; gap: .4rem; }
 .steps .s .n { width: 20px; height: 20px; border-radius: 999px; border: 1px solid var(--line); display: grid; place-items: center; font-size: .72rem; }
@@ -915,6 +1007,14 @@ select {
 .form-narrow { max-width: 440px; }
 .field { margin-bottom: 1rem; }
 .field label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: .35rem; }
+/* Same required asterisk the apply form prints in the label. Painted here so the accessible name stays the field name. */
+.profile-details-form .field:has(:is(input, select)[required]:not([readonly])) > label::after,
+.guardian-card .field:has(:is(input, select)[required]:not([readonly])) > label::after {
+  content: " *";
+}
+.guardian-card .checkline:has(input[required]) > span::after {
+  content: " *";
+}
 .field input, .field select, .field textarea {
   width: 100%; font: inherit; padding: .7rem .85rem; border: 1px solid var(--line);
   border-radius: var(--radius-btn); background-color: var(--bg); color: var(--ink);
@@ -1015,28 +1115,155 @@ select {
   .log-hours__row { grid-template-columns: 1fr; gap: 0; }
 }
 .log-hours__optional { color: var(--ink-2); font-weight: 400; }
-.log-hours__photo-remove {
-  border: 0;
-  background: transparent;
-  padding: 0;
-  margin-top: .35rem;
-  color: var(--ink-2);
-  font: inherit;
-  font-size: .8rem;
-  text-decoration: underline;
+.log-hours__form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+}
+.log-hours__photo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+.log-hours__photo-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border-radius: 12px;
+  border: 2px dotted var(--blue);
+  background: var(--bg);
+  color: var(--blue);
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  flex-shrink: 0;
+}
+.log-hours__photo-add:hover {
+  background: rgba(148, 26, 128, 0.05);
+  border-color: var(--blue-hover);
+}
+.log-hours__photo-add:focus-within {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+.log-hours__thumb-wrap {
+  position: relative;
+  display: inline-flex;
+  width: 76px;
+  height: 76px;
+  flex-shrink: 0;
+}
+.log-hours__thumb-btn,
+.session__photo-btn {
+  display: block;
+  width: 76px;
+  height: 76px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--bg-2);
+  cursor: zoom-in;
+  flex-shrink: 0;
+}
+.log-hours__thumb-btn:hover,
+.session__photo-btn:hover {
+  border-color: var(--blue);
 }
 .log-hours__preview,
 .session__photo {
   display: block;
-  margin-top: .55rem;
-  max-width: 220px;
-  max-height: 160px;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.log-hours__thumb-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  box-shadow: 0 2px 6px rgba(36, 38, 45, 0.18);
+}
+.log-hours__thumb-remove:hover {
+  background: var(--st-neg-bg);
+  color: var(--st-neg-fg);
+  border-color: var(--st-neg-fg);
+}
+.session__photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+.log-hours__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  margin-top: 1rem;
+}
+.log-hours__error {
+  margin: 0 0 0.65rem;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #dc2626;
+  text-align: left;
+}
+.log-hours__submit-wrap {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+}
+.photo-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 16, 20, 0.85);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  overscroll-behavior: contain;
+}
+.photo-lightbox__close {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 16, 20, 0.65);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.photo-lightbox__close:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+.photo-lightbox__img {
+  max-width: 92vw;
+  max-height: 86vh;
   width: auto;
   height: auto;
-  object-fit: cover;
-  border-radius: 8px;
-  border: 1px solid var(--line);
+  object-fit: contain;
+  border-radius: 10px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
 }
 
 /* Field Error & Validation States */
@@ -1124,6 +1351,25 @@ input[type="password"].dots-placeholder::placeholder,
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 1rem; }
 @media (max-width: 720px) { .grid-3 { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 520px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* Identification type and number share a row. The number's Verified pill stays
+   in its own cell: the label wraps, the pill does not sit on the other field. */
+.grid-2.identity-pair { gap: 1rem; }
+.grid-2.identity-pair > .field { margin-bottom: 0; min-width: 0; }
+
+/* Phone and date of birth share a row. grid-2 stacks both at 520px. */
+.grid-2.portfolio-pair { gap: 1rem; }
+.grid-2.portfolio-pair > .field { margin-bottom: 0; min-width: 0; }
+.field-verified-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.field-verified-label > label { margin-bottom: 0; min-width: 0; }
+.field-verified-label > .pill { flex-shrink: 0; }
 
 .field .upload { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; width: 100%; margin: 0; font-weight: 400; font-size: 1rem; }
 .upload input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
@@ -1678,10 +1924,13 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
 }
 .field-row > input,
 .field-row > .field-inputs,
-.field-row > .autocomplete-wrap {
+.field-row > .autocomplete-wrap,
+.field-row > .dob-input-wrap,
+.field-row > .custom-select-wrap {
   flex: 1;
   min-width: 0;
 }
+.portfolio-scroll-target { scroll-margin-top: 6rem; scroll-margin-bottom: 2rem; }
 .field-row > .field-inputs {
   display: flex;
   gap: .5rem;
@@ -1737,6 +1986,26 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
     align-items: center;
     justify-content: center;
   }
+}
+
+/* Card-level actions (e.g. Guardian card): keep rectangular text buttons under
+   the card on desktop, matching mobile mode instead of circular icon buttons. */
+.field-actions.field-actions--card {
+  margin-top: .75rem;
+  justify-content: flex-end;
+}
+@media (min-width: 561px) {
+  .field-actions.field-actions--card .field-save.btn,
+  .field-actions.field-actions--card .field-revert.btn {
+    width: auto;
+    height: auto;
+    min-width: 5.5rem;
+    padding: .5rem .8rem;
+    border-radius: var(--radius-btn);
+    align-self: stretch;
+  }
+  .field-actions.field-actions--card .field-save__label { display: inline; }
+  .field-actions.field-actions--card .field-save__icon { display: none; }
 }
 
 .pcards { display: flex; flex-direction: column; gap: .85rem; }
@@ -1815,6 +2084,7 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
   align-items: center;
   justify-content: center;
   padding: 1.5rem;
+  overscroll-behavior: contain;
 }
 .modal-scrim.open {
   display: flex;
@@ -1861,6 +2131,7 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
 .modal__body {
   padding: 1.25rem;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .modal__foot {
   display: flex;
@@ -1888,6 +2159,8 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
   }
   .modal__body {
     flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
   }
   .modal__foot {
     flex-direction: column;
@@ -1897,6 +2170,24 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
   .modal__foot .btn {
     width: 100%;
     flex: none;
+  }
+  .log-hours__modal-content {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+  }
+  .log-hours__actions {
+    position: sticky;
+    bottom: -1.25rem;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    margin: auto -1.25rem -1.25rem;
+    padding: 0.9rem 1.25rem calc(1rem + env(safe-area-inset-bottom, 0px));
+    z-index: 2;
+  }
+  .log-hours__submit {
+    width: 100%;
+    justify-content: center;
   }
 }
 

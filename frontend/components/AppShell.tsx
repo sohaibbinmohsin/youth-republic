@@ -6,6 +6,13 @@ import { usePathname } from "next/navigation";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { getCoolName, getAvatarInitials } from "@/lib/coolNames";
 import { recordReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
+import { PasswordResetLockProvider } from "@/components/PasswordResetLock";
+import {
+  authCallbackAction,
+  clearRecoveryPendingCookie,
+  clientExpiredAuthRedirect,
+  markRecoveryPendingCookie,
+} from "@/lib/recoveryGate";
 
 const NAV_LINKS = [
   { href: "/", label: "Opportunities" },
@@ -27,6 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     profilePictureUrl?: string | null;
   } | null>(null);
   const [avatarImgError, setAvatarImgError] = useState(false);
+  const [lockAccountNav, setLockAccountNav] = useState(false);
   const pathname = usePathname() ?? "";
 
   useEffect(() => {
@@ -63,13 +71,31 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       syncUser(data.session?.user ?? null);
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "PASSWORD_RECOVERY" && session?.user) {
+        markRecoveryPendingCookie();
+        void fetch("/auth/recovery-pending", { method: "POST" });
+        if (window.location.pathname !== "/reset-password") {
+          window.location.assign("/reset-password?recovery=1");
+        }
+      }
       syncUser(session?.user ?? null);
     });
 
     return () => {
       subscription.unsubscribe();
     };
+  }, [pathname]);
+
+  useEffect(() => {
+    const href = window.location.href;
+    if (authCallbackAction(href) !== "expired") return;
+    const dest = clientExpiredAuthRedirect(href);
+    clearRecoveryPendingCookie();
+    const supabase = getBrowserSupabaseClient();
+    void supabase.auth.signOut({ scope: "local" }).finally(() => {
+      if (dest) window.location.replace(dest);
+    });
   }, [pathname]);
 
   useEffect(() => {
@@ -116,6 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   async function handleSignOut() {
     setSigningOut(true);
     try {
+      clearRecoveryPendingCookie();
       const supabase = getBrowserSupabaseClient();
       await supabase.auth.signOut();
     } catch {
@@ -157,20 +184,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     ? `/register?redirectTo=${encodeURIComponent(currentJourney)}`
     : "/register";
 
+  const logo = (
+    <img
+      src="/assets/youth-republic-logo.png"
+      alt="Youth Republic"
+      style={{ height: "40px", width: "auto", display: "block" }}
+    />
+  );
+
   return (
+    <PasswordResetLockProvider setLocked={setLockAccountNav}>
     <div className="min-h-screen flex flex-col bg-white text-[#24262D]">
       {/* Sticky Topbar */}
       <header className="topbar">
         <div className="topbar__row">
-          <Link href="/" className="brand" aria-label="Youth Republic home">
-            <img
-              src="/assets/youth-republic-logo.png"
-              alt="Youth Republic"
-              style={{ height: "40px", width: "auto", display: "block" }}
-            />
+          <Link
+            href="/"
+            className="brand"
+            aria-label="Youth Republic home"
+            onClick={(event) => {
+              if (!lockAccountNav) return;
+              event.preventDefault();
+              clearRecoveryPendingCookie();
+              const supabase = getBrowserSupabaseClient();
+              void supabase.auth.signOut({ scope: "local" }).finally(() => {
+                window.location.assign("/");
+              });
+            }}
+          >
+            {logo}
           </Link>
 
-          {/* Right side actions */}
+          {/* Right side actions. Hidden during password reset so the account menu cannot leave the form. */}
+          {!lockAccountNav && (
           <nav className="nav-actions" id="navActions">
             {userSession ? (
               <div className="usermenu" ref={menuRef}>
@@ -283,9 +329,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               Toggle menu
             </button>
           </nav>
+          )}
         </div>
 
         {/* Accessible destinations for test contracts */}
+        {!lockAccountNav && (
         <nav className="sr-only" aria-label="Main navigation">
           {NAV_LINKS.map((link) => (
             <Link key={link.href} href={link.href}>
@@ -294,9 +342,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ))}
           <Link href="/register">Register</Link>
         </nav>
+        )}
 
         {/* Mobile menu sheet */}
-        {mobileNavOpen && (
+        {!lockAccountNav && mobileNavOpen && (
           <nav data-testid="mobile-nav" className="border-t border-[#E7E4DC] bg-white px-4 py-3 space-y-1 shadow-md md:hidden font-['Jost']">
             {NAV_LINKS.map((link) => (
               <Link
@@ -351,6 +400,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* ========================================================================= */}
       {/* BRAND PRIMARY FOOTER */}
       {/* ========================================================================= */}
+      {!lockAccountNav && (
       <footer className="site-footer pt-12 pb-8 px-6 font-['Jost'] text-sm">
         <div className="max-w-[1160px] mx-auto">
           <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-10 border-b border-white/20">
@@ -369,14 +419,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               />
               <p className="text-xs text-white/85 max-w-[380px] leading-relaxed">
                 One profile. Every organization. Pakistan’s unified volunteer network, powered by{" "}
-                <span className="inline-flex items-center gap-1 font-semibold text-white">
+                <a
+                  href="https://themohsinproject.org"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mohsin-credit"
+                >
                   <strong>The Mohsin Project</strong>
                   <img
                     src="/assets/mohsin-project-white-bird.png"
-                    alt="The Mohsin Project logo"
+                    alt=""
                     style={{ height: "18px", width: "auto", display: "inline-block", verticalAlign: "middle" }}
                   />
-                </span>
+                </a>
               </p>
             </div>
 
@@ -461,6 +516,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
       </footer>
+      )}
 
       {/* Sign Out Confirmation Card Modal */}
       {showSignOutModal && (
@@ -534,5 +590,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       )}
     </div>
+    </PasswordResetLockProvider>
   );
 }

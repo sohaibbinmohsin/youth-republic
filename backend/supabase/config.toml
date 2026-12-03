@@ -217,12 +217,15 @@ web3 = 30
 # secret = ""
 
 [auth.email]
-# Allow/disallow new user signups via email to your project.
-enable_signup = true
+# Email sign-in stays on. New signups are still controlled by [auth] enable_signup.
+enabled = true
 # If enabled, a user will be required to confirm any email change on both the old, and new email
 # addresses. If disabled, only the new email is required to confirm.
 double_confirm_changes = true
 # If enabled, users need to confirm their email address before signing in.
+# Leave this false. Turn confirmations on in the hosted project only after
+# custom SMTP and the templates below are in place, so existing accounts
+# are not locked out by a config push from this repo.
 enable_confirmations = false
 # If enabled, users will need to reauthenticate or have logged in recently to change their password.
 secure_password_change = false
@@ -242,6 +245,23 @@ otp_expiry = 3600
 # pass = "env(SENDGRID_API_KEY)"
 # admin_email = "admin@email.com"
 # sender_name = "Admin"
+#
+# Hosted Auth does not read this file until someone pushes it. Production
+# sender, set in the Supabase dashboard and not here:
+# youth-republic@themohsinproject.org, display name "Youth Republic".
+# Do not put SMTP passwords in this file.
+
+# Signup confirmation and password recovery. The CLI resolves these from the
+# project root. CI uses --workdir backend, so this is backend/supabase/templates.
+# The HTML matches the dashboard copy. Sender stays
+# Youth Republic <youth-republic@themohsinproject.org>. Do not send from hello@.
+[auth.email.template.confirmation]
+subject = "Confirm your Youth Republic account"
+content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Reset your Youth Republic password"
+content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]
@@ -255,8 +275,8 @@ otp_expiry = 3600
 # content_path = "./templates/password_changed_notification.html"
 
 [auth.sms]
-# Allow/disallow new user signups via SMS to your project.
-enable_signup = false
+# Phone sign-in stays off. New signups are still controlled by [auth] enable_signup.
+enabled = false
 # If enabled, users need to confirm their phone number before signing in.
 enable_confirmations = false
 # Template for sending OTP to users
@@ -418,4 +438,86 @@ verify_jwt = false
 
 [functions.list-opportunities]
 verify_jwt = false
+
+# Staff and multi-auth Edge Functions authenticate with custom STAFF_JWT_SECRET
+# JWTs minted by ZahraOS (or volunteer auth checked in-handler). Keep gateway
+# verify_jwt disabled so `supabase functions deploy` does not reject them.
+[functions.bulk-assign-hours]
+verify_jwt = false
+
+[functions.create-opportunity]
+verify_jwt = false
+
+[functions.decide-application]
+verify_jwt = false
+
+[functions.enroll-participant]
+verify_jwt = false
+
+[functions.export-csv]
+verify_jwt = false
+
+[functions.finalize-attachment]
+verify_jwt = false
+
+[functions.get-attachment]
+verify_jwt = false
+
+[functions.get-kpi-summary]
+verify_jwt = false
+
+[functions.get-module-catalog]
+verify_jwt = false
+
+[functions.get-volunteer-detail]
+verify_jwt = false
+
+[functions.index-org-volunteers]
+verify_jwt = false
+
+[functions.list-activity-hours]
+verify_jwt = false
+
+[functions.list-applications]
+verify_jwt = false
+
+[functions.list-participation-for-opportunity]
+verify_jwt = false
+
+[functions.list-pending-volunteers]
+verify_jwt = false
+
+[functions.list-volunteers]
+verify_jwt = false
+
+[functions.lookup-youth-republic-member]
+verify_jwt = false
+
+[functions.request-attachment-upload]
+verify_jwt = false
+
+[functions.sync-organization]
+verify_jwt = false
+
+[functions.update-opportunity]
+verify_jwt = false
+
+[functions.update-opportunity-form]
+verify_jwt = false
+
+[functions.update-participation-status]
+verify_jwt = false
+
+[functions.upload-cnic-document]
+verify_jwt = false
+
+[functions.upload-public-asset]
+verify_jwt = false
+
+[functions.verify-hours]
+verify_jwt = false
+
+[functions.verify-volunteer]
+verify_jwt = false
+
 

@@ -2,7 +2,13 @@ import { render, screen, waitFor, act, fireEvent } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { AppShell } from "./AppShell";
+import { usePasswordResetLock } from "./PasswordResetLock";
 import * as browserClient from "@/lib/supabase/browserClient";
+
+function LockAccountNav() {
+  usePasswordResetLock(true);
+  return <p>reset form</p>;
+}
 
 let mockPathname = "/opportunities";
 vi.mock("next/navigation", () => ({
@@ -76,6 +82,18 @@ describe("AppShell", () => {
 
     await user.click(toggle);
     expect(screen.queryByTestId("mobile-nav")).not.toBeInTheDocument();
+  });
+
+  it("opens The Mohsin Project site in a new tab from the footer credit", () => {
+    render(
+      <AppShell>
+        <p>page content</p>
+      </AppShell>,
+    );
+    const credit = screen.getByRole("link", { name: "The Mohsin Project" });
+    expect(credit).toHaveAttribute("href", "https://themohsinproject.org");
+    expect(credit).toHaveAttribute("target", "_blank");
+    expect(credit).toHaveClass("mohsin-credit");
   });
 
   it("renders a Support link that opens the visitor's mail client", () => {
@@ -326,6 +344,42 @@ describe("AppShell", () => {
 
     const dotsBtn = await screen.findByRole("button", { name: "User menu" });
     expect(dotsBtn).toHaveClass("dots-menu-btn");
+    mockPathname = "/opportunities";
+  });
+
+  it("hides the profile menu and other ways out while a password reset is required", async () => {
+    mockPathname = "/reset-password";
+    mockGetSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: { id: "user-123", email: "sohaibbinmohsin@gmail.com" },
+        },
+      },
+    });
+
+    render(
+      <AppShell>
+        <LockAccountNav />
+      </AppShell>,
+    );
+
+    const user = userEvent.setup();
+    expect(screen.getByText("reset form")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Youth Republic" })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole("button", { name: "User menu" })).not.toBeInTheDocument();
+    });
+    const home = screen.getByRole("link", { name: "Youth Republic home" });
+    expect(home).toHaveAttribute("href", "/");
+    await user.click(home);
+    await waitFor(() => {
+      expect(mockSignOut).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("link", { name: "My Portfolio" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Change password" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Opportunities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Explore Opportunities" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
     mockPathname = "/opportunities";
   });
 });

@@ -65,4 +65,59 @@ describe("SensitiveFieldEditor", () => {
       expect(onUpdated).not.toHaveBeenCalled();
     });
   });
+
+  it("locks a verified CNIC number and hides the save and revert controls", () => {
+    render(
+      <SensitiveFieldEditor
+        fieldName="id_doc_number"
+        fieldLabel="CNIC number"
+        currentValue="35202-1234567-1"
+        accessToken="session-token"
+        onUpdated={vi.fn()}
+        verified
+      />,
+    );
+
+    const input = screen.getByLabelText("CNIC number");
+    expect(input).toHaveValue("35202-1234567-1");
+    expect(input).toHaveAttribute("readonly");
+    expect(input).toHaveClass("cursor-not-allowed");
+    const field = input.closest(".field");
+    const labelRow = field?.querySelector(".field-verified-label");
+    expect(labelRow).toHaveTextContent("CNIC number");
+    expect(labelRow).toHaveTextContent("Verified");
+    expect(field?.querySelector(".field-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
+  });
+
+  it("shows the official-document note only while the field is unverified", () => {
+    const { rerender } = render(
+      <SensitiveFieldEditor
+        fieldName="id_doc_number"
+        fieldLabel="CNIC number"
+        currentValue=""
+        accessToken="session-token"
+        onUpdated={vi.fn()}
+        hint="Must match your official document."
+      />,
+    );
+
+    expect(screen.getByText("Must match your official document.")).toBeInTheDocument();
+
+    rerender(
+      <SensitiveFieldEditor
+        fieldName="id_doc_number"
+        fieldLabel="CNIC number"
+        currentValue="35202-1234567-1"
+        accessToken="session-token"
+        onUpdated={vi.fn()}
+        verified
+        hint="Must match your official document."
+      />,
+    );
+
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
+  });
 });

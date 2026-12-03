@@ -24,6 +24,7 @@ export interface CreateOpportunityInput {
   chapterId?: string | null;
   /** e.g. "draft" to create the opportunity hidden from the noticeboard. */
   statusOverride?: string;
+  coverImageUrl?: string | null;
 }
 
 export async function createOpportunity(
@@ -64,6 +65,10 @@ export async function createOpportunity(
     capacity: input.capacity ?? null,
     ...(input.statusOverride ? { status_override: input.statusOverride } : {}),
   };
+
+  if (input.coverImageUrl !== undefined) {
+    row.cover_image_url = input.coverImageUrl?.trim() || null;
+  }
 
   // Omit application_form entirely when the caller doesn't send one so the
   // column default ({"version":1,"fields":[]}) applies.

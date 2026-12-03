@@ -125,7 +125,7 @@ describe("SubmitHoursForm", () => {
     });
   });
 
-  it("shows an optional photo field and submits hours without one", async () => {
+  it("shows an optional photo field with a plus button and submits hours without one", async () => {
     vi.mocked(edgeFunctions.submitHours).mockResolvedValue({ activityHoursId: "ah1" });
     const user = userEvent.setup();
     render(
@@ -133,6 +133,7 @@ describe("SubmitHoursForm", () => {
     );
 
     expect(screen.getByLabelText(/photo \(optional\)/i)).toHaveAttribute("type", "file");
+    expect(screen.getByLabelText("Add photo")).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Date"), "2026-08-01");
     await user.type(screen.getByLabelText("Hours"), "2");
@@ -144,8 +145,11 @@ describe("SubmitHoursForm", () => {
     expect(edgeFunctions.requestAttachmentUpload).not.toHaveBeenCalled();
   });
 
-  it("uploads an optional JPEG as a session photo and attaches it to the claim", async () => {
+  it("uploads an optional JPEG as a session photo, opens lightbox on thumbnail click, and attaches it to the claim", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
+    const prevCreateObjectURL = URL.createObjectURL;
+    URL.createObjectURL = vi.fn().mockReturnValue("blob:shift-preview");
+    try {
     vi.mocked(edgeFunctions.requestAttachmentUpload).mockResolvedValue({
       attachmentId: "att-photo",
       uploadUrl: "https://storage.example/session-photos/put",
@@ -167,8 +171,15 @@ describe("SubmitHoursForm", () => {
     );
 
     const file = new File(["jpeg-bytes"], "shift.jpg", { type: "image/jpeg" });
-    await user.upload(screen.getByLabelText(/photo/i), file);
-    expect(screen.getByText("shift.jpg")).toBeInTheDocument();
+    await user.upload(screen.getByLabelText(/photo \(optional\)/i), file);
+
+    // Thumbnail opens lightbox when clicked
+    const thumbBtn = screen.getByRole("button", { name: "View shift.jpg" });
+    expect(thumbBtn).toBeInTheDocument();
+    await user.click(thumbBtn);
+    expect(screen.getByRole("dialog", { name: "shift.jpg" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close photo preview" }));
+    expect(screen.queryByRole("dialog", { name: "shift.jpg" })).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Date"), "2026-08-01");
     await user.type(screen.getByLabelText("Hours"), "3");
@@ -199,6 +210,9 @@ describe("SubmitHoursForm", () => {
       }),
       "session-token",
     );
+    } finally {
+      URL.createObjectURL = prevCreateObjectURL;
+    }
   });
 
   it("rejects a photo that is not a JPEG, PNG, or WebP", () => {
@@ -206,9 +220,7 @@ describe("SubmitHoursForm", () => {
       <SubmitHoursForm participationId="p1" opportunityId="opp1" organizationId="org1" accessToken="t" onSubmitted={vi.fn()} />,
     );
 
-    // `accept` hides this type in the picker. A change event is how a browser
-    // still delivers a file the volunteer forced through.
-    fireEvent.change(screen.getByLabelText(/photo/i), {
+    fireEvent.change(screen.getByLabelText(/photo \(optional\)/i), {
       target: { files: [new File(["gif"], "anim.gif", { type: "image/gif" })] },
     });
     expect(screen.getByRole("alert")).toHaveTextContent(/jpeg, png, or webp/i);
@@ -222,10 +234,10 @@ describe("SubmitHoursForm", () => {
 
     const oversized = new File(["x"], "huge.jpg", { type: "image/jpeg" });
     Object.defineProperty(oversized, "size", { value: 8 * 1024 * 1024 + 1 });
-    fireEvent.change(screen.getByLabelText(/photo/i), { target: { files: [oversized] } });
+    fireEvent.change(screen.getByLabelText(/photo \(optional\)/i), { target: { files: [oversized] } });
     expect(screen.getByRole("alert")).toHaveTextContent(/8 MB/);
     expect(edgeFunctions.requestAttachmentUpload).not.toHaveBeenCalled();
-    expect(screen.queryByText("huge.jpg")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View huge.jpg" })).not.toBeInTheDocument();
   });
 
   it("does not log the hours when the photo upload fails", async () => {
@@ -242,7 +254,7 @@ describe("SubmitHoursForm", () => {
       <SubmitHoursForm participationId="p1" opportunityId="opp1" organizationId="org1" accessToken="t" onSubmitted={onSubmitted} />,
     );
 
-    await user.upload(screen.getByLabelText(/photo/i), new File(["jpeg"], "shift.jpg", { type: "image/jpeg" }));
+    await user.upload(screen.getByLabelText(/photo \(optional\)/i), new File(["jpeg"], "shift.jpg", { type: "image/jpeg" }));
     await user.type(screen.getByLabelText("Date"), "2026-08-01");
     await user.type(screen.getByLabelText("Hours"), "3");
     await user.click(screen.getByRole("button", { name: "Submit hours" }));
@@ -251,5 +263,22 @@ describe("SubmitHoursForm", () => {
     expect(edgeFunctions.finalizeAttachment).not.toHaveBeenCalled();
     expect(edgeFunctions.submitHours).not.toHaveBeenCalled();
     expect(onSubmitted).not.toHaveBeenCalled();
+  });
+
+  it("maps volunteer_unverified from the server to a readable verification message above the submit button", async () => {
+    vi.mocked(edgeFunctions.submitHours).mockRejectedValue(new Error("volunteer_unverified"));
+    const user = userEvent.setup();
+
+    render(
+      <SubmitHoursForm participationId="p1" opportunityId="opp1" organizationId="org1" accessToken="t" onSubmitted={vi.fn()} />,
+    );
+    await user.type(screen.getByLabelText("Date"), "2026-08-01");
+    await user.type(screen.getByLabelText("Hours"), "3");
+    const submitBtn = screen.getByRole("button", { name: "Submit hours" });
+    await user.click(submitBtn);
+
+    const errEl = await screen.findByText(/profile must be verified before you can log hours/i);
+    expect(errEl).toBeInTheDocument();
+    expect(errEl.compareDocumentPosition(submitBtn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

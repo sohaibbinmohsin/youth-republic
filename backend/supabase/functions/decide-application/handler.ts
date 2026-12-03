@@ -97,6 +97,18 @@ export async function decideApplication(
     return { applicationId: input.applicationId, participationId };
   }
 
+  if (input.decision === "selected") {
+    const { data: applicant, error: applicantError } = await supabase
+      .from("volunteers")
+      .select("status")
+      .eq("id", application.volunteer_id)
+      .single();
+    if (applicantError) throw applicantError;
+    if (applicant.status !== "active") {
+      throw new Error("volunteer_unverified");
+    }
+  }
+
   const isReconsider = input.decision === "pending_review";
   const { error: updateError } = await supabase
     .from("applications")

@@ -1,5 +1,6 @@
 "use client";
 
+import { describeApiError } from "@/lib/registrationErrors";
 import { useState, useEffect, useRef } from "react";
 import { CustomSelect } from "@/components/CustomSelect";
 
@@ -12,6 +13,7 @@ import { GuardianConsentFields, type GuardianConsentValue } from "./GuardianCons
 import { DateOfBirthInput } from "./DateOfBirthInput";
 import { AutocompleteInput } from "./AutocompleteInput";
 import { CnicUploadField } from "./CnicUploadField";
+import { OfficialDocumentHint } from "./OfficialDocumentHint";
 
 type InitialFormKeys =
   | "fullName"
@@ -122,14 +124,32 @@ export function RegisterForm({
   const minor = form.dob !== "" && isMinor(form.dob);
   const showGuardianFields = minor;
 
-  // Auto set document type to b_form for minors, and cnic for adults if previously b_form
+  // When switching between adult and minor DOB:
+  // - Entering minor DOB defaults to b_form only if the user hasn't picked a doc number yet on the default cnic
+  // - Switching back to adult DOB resets b_form to cnic and clears any stale guardian errors
+  const prevMinorRef = useRef(minor);
   useEffect(() => {
-    if (minor && form.idDocType !== "b_form") {
-      setForm((prev) => ({ ...prev, idDocType: "b_form" }));
-    } else if (!minor && form.idDocType === "b_form") {
-      setForm((prev) => ({ ...prev, idDocType: "cnic" }));
+    const wasMinor = prevMinorRef.current;
+    prevMinorRef.current = minor;
+
+    if (minor && !wasMinor) {
+      setForm((prev) =>
+        prev.idDocType === "cnic" && !prev.idDocNumber.trim()
+          ? { ...prev, idDocType: "b_form" }
+          : prev,
+      );
+    } else if (!minor) {
+      setForm((prev) => (prev.idDocType === "b_form" ? { ...prev, idDocType: "cnic" } : prev));
+      setFieldErrors((prev) => {
+        if (!prev.guardianName && !prev.guardianContact && !prev.guardianConsent) return prev;
+        const next = { ...prev };
+        delete next.guardianName;
+        delete next.guardianContact;
+        delete next.guardianConsent;
+        return next;
+      });
     }
-  }, [minor, form.idDocType]);
+  }, [minor]);
 
   function updateField<K extends keyof typeof form>(key: K, value: string) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -158,6 +178,8 @@ export function RegisterForm({
 
     checkRequired("fullName", "Full name");
     checkRequired("phone", "Phone");
+    checkRequired("emergencyContactName", "Emergency contact name");
+    checkRequired("emergencyContactPhone", "Emergency contact phone");
     checkRequired("dob", "Date of birth");
     checkRequired("gender", "Gender");
     checkRequired("institution", "Institution");
@@ -166,9 +188,24 @@ export function RegisterForm({
     checkRequired("country", "Country");
     checkRequired("degreeProgram", "Degree program");
 
+    if (minor) {
+      if (!guardian.guardianName.trim()) {
+        errors.guardianName = "Guardian name is required";
+        missingLabels.push("Guardian name");
+      }
+      if (!guardian.guardianContact.trim()) {
+        errors.guardianContact = "Guardian contact is required";
+        missingLabels.push("Guardian contact");
+      }
+      if (!guardian.guardianConsent) {
+        errors.guardianConsent = "Guardian consent is required for volunteers under 18";
+        missingLabels.push("Guardian consent");
+      }
+    }
+
     if (showCnicUpload) {
       if (!minor && form.idDocType === "b_form") {
-        errors.idDocType = "B-Form is only allowed for volunteers 18 years or younger";
+        errors.idDocType = "B-Form is only allowed for volunteers under 18";
         missingLabels.push("Document type");
       }
       const docLabel =
@@ -213,12 +250,18 @@ export function RegisterForm({
       clearTimeout(scrollTimeoutRef.current);
     }
     scrollTimeoutRef.current = setTimeout(() => {
-      // 1. Look for the top-most error field/element in the DOM
-      const errorEl = document.querySelector(".field.has-error, .input-error, .field__error, [role='alert']");
+      // 1. Look for the top-most error field/element in the DOM (field errors before alert banner)
+      const errorEl =
+        document.querySelector<HTMLElement>(".has-error, .input-error, .field__error") ??
+        document.querySelector<HTMLElement>("[role='alert']");
       if (errorEl) {
         if (typeof errorEl.scrollIntoView === "function") {
           try {
             errorEl.scrollIntoView({ behavior: "smooth", block: "center" });
+            const input = errorEl.matches("input,select,textarea,button")
+              ? errorEl
+              : errorEl.querySelector<HTMLElement>("input,select,textarea,button");
+            input?.focus({ preventScroll: true });
           } catch {
             // Ignore scroll errors
           }
@@ -301,18 +344,22 @@ export function RegisterForm({
         idDocType: (form.idDocType as "cnic" | "b_form" | "passport") || (minor ? "b_form" : "cnic"),
         idDocNumber: form.idDocNumber.trim() || undefined,
         idDocAttachmentId: resolvedAttachmentId,
-        ...(emergencyName || emergencyPhone
-          ? { emergencyContact: { name: emergencyName, phone: emergencyPhone } }
+        emergencyContact: { name: emergencyName, phone: emergencyPhone },
+        ...(showGuardianFields
+          ? {
+              guardianName: guardian.guardianName.trim(),
+              guardianContact: guardian.guardianContact.trim(),
+              guardianConsent: guardian.guardianConsent,
+            }
           : {}),
-        ...(showGuardianFields ? guardian : {}),
       };
 
       await registerVolunteer(payload, accessToken);
       saved = true;
     } catch (err) {
-      if (err instanceof ValidationError) {
-        setFieldErrors(err.fieldErrors || {});
-        setError(err.message || "Please correct the highlighted fields");
+      if (err instanceof ValidationError && Object.keys(err.fieldErrors ?? {}).length > 0) {
+        setFieldErrors(err.fieldErrors);
+        setError("Please fix the highlighted fields.");
         scrollToFirstError(err.fieldErrors);
       } else {
         const message = err instanceof Error ? err.message : "unknown_error";
@@ -365,7 +412,12 @@ export function RegisterForm({
             ...errMap,
           }));
         }
-        setError(message);
+        const friendly = describeApiError(message);
+        setError(
+          Object.keys(errMap).length > 0
+            ? "Please fix the highlighted fields."
+            : friendly.message,
+        );
         scrollToFirstError(errMap);
       }
     } finally {
@@ -375,7 +427,7 @@ export function RegisterForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} noValidate className="profile-details-form">
       {validationError && (
         <div
           className="notice"
@@ -406,6 +458,7 @@ export function RegisterForm({
             placeholder="e.g. Ayesha Khan"
             className={fieldErrors.fullName ? "input-error" : ""}
           />
+          <OfficialDocumentHint />
           {fieldErrors.fullName && <p className="field__error" role="alert">{fieldErrors.fullName}</p>}
         </div>
 
@@ -424,10 +477,11 @@ export function RegisterForm({
         </div>
       </div>
 
-      <div className="field">
+      <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>
         <label htmlFor="email">Email</label>
         <input id="email" type="email" required readOnly value={form.email} />
-        <p className="hint">From step 1. Your account is created against this address.</p>
+        <p className="hint">This address is confirmed from your account and cannot be changed here.</p>
+        {fieldErrors.email && <p className="field__error" role="alert">{fieldErrors.email}</p>}
       </div>
 
       <div className="grid-3">
@@ -439,6 +493,7 @@ export function RegisterForm({
             value={form.dob}
             onChange={(val) => updateField("dob", val)}
           />
+          <OfficialDocumentHint />
           {fieldErrors.dob && <p className="field__error" role="alert">{fieldErrors.dob}</p>}
         </div>
 
@@ -531,27 +586,36 @@ export function RegisterForm({
       </div>
 
       <div className="grid-2">
-        <div className="field">
+        <div className={`field ${fieldErrors.emergencyContactName ? "has-error" : ""}`}>
           <label htmlFor="emergencyContactName">Emergency contact name</label>
           <input
             id="emergencyContactName"
+            required
             value={form.emergencyContactName}
             onChange={(e) => updateField("emergencyContactName", e.target.value)}
-            placeholder="Next of kin"
+            placeholder="Contact name"
+            className={fieldErrors.emergencyContactName ? "input-error" : ""}
           />
+          {fieldErrors.emergencyContactName && (
+            <p className="field__error" role="alert">{fieldErrors.emergencyContactName}</p>
+          )}
         </div>
-        <div className="field">
+        <div className={`field ${fieldErrors.emergencyContactPhone ? "has-error" : ""}`}>
           <label htmlFor="emergencyContactPhone">Emergency contact phone</label>
           <input
             id="emergencyContactPhone"
             inputMode="tel"
+            required
             value={form.emergencyContactPhone}
             onChange={(e) => updateField("emergencyContactPhone", formatPhoneNumber(e.target.value))}
             placeholder="0300 1234567"
+            className={fieldErrors.emergencyContactPhone ? "input-error" : ""}
           />
+          {fieldErrors.emergencyContactPhone && (
+            <p className="field__error" role="alert">{fieldErrors.emergencyContactPhone}</p>
+          )}
         </div>
       </div>
-      <p className="hint">Next of kin.</p>
 
       {showGuardianFields && (
         <GuardianConsentFields
@@ -592,11 +656,11 @@ export function RegisterForm({
           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
             <div>
               <h4 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 600, color: "var(--ink)" }}>
-                {minor ? "B-Form Details & Document" : "Identity Details & Document"}
+                Identity Details &amp; Document
               </h4>
               <p style={{ margin: "0.2rem 0 0", fontSize: "0.8rem", color: "var(--ink-2)" }}>
                 {minor
-                  ? "Minors under 18 provide a B-Form number and document scan for verification."
+                  ? "Provide your identification details (B-Form, CNIC, or Passport) and attach your document for verification."
                   : "Provide your identification details (CNIC or Passport) and attach your document for verification."}
               </p>
             </div>
@@ -624,7 +688,11 @@ export function RegisterForm({
                 error={!!fieldErrors.idDocType}
                 options={
                   minor
-                    ? [{ value: "b_form", label: "B-Form (Child Registration Certificate)" }]
+                    ? [
+                        { value: "b_form", label: "B-Form (Child Registration Certificate)" },
+                        { value: "cnic", label: "CNIC (National Identity Card)" },
+                        { value: "passport", label: "Passport" },
+                      ]
                     : [
                         { value: "cnic", label: "CNIC (National Identity Card)" },
                         { value: "passport", label: "Passport" },
@@ -660,6 +728,7 @@ export function RegisterForm({
                 placeholder={form.idDocType === "passport" ? "e.g. AB1234567" : "e.g. 35202-1234567-1"}
                 className={fieldErrors.idDocNumber ? "input-error" : ""}
               />
+              <OfficialDocumentHint />
               {fieldErrors.idDocNumber && (
                 <p className="field__error" role="alert">{fieldErrors.idDocNumber}</p>
               )}

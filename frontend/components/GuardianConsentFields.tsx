@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 export interface GuardianConsentValue {
   guardianName: string;
   guardianContact: string;
@@ -10,6 +12,8 @@ export function GuardianConsentFields({
   guardianConsent,
   onChange,
   errors,
+  required = true,
+  cardStyle,
 }: GuardianConsentValue & {
   onChange: (value: GuardianConsentValue) => void;
   errors?: {
@@ -17,6 +21,8 @@ export function GuardianConsentFields({
     guardianContact?: string;
     guardianConsent?: string;
   };
+  required?: boolean;
+  cardStyle?: CSSProperties;
 }) {
   return (
     <div
@@ -28,6 +34,7 @@ export function GuardianConsentFields({
         border: "1px solid var(--line)",
         borderRadius: "var(--radius-card)",
         padding: "1.25rem",
+        ...cardStyle,
       }}
     >
       <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
@@ -36,7 +43,7 @@ export function GuardianConsentFields({
             Guardian Information &amp; Consent
           </h4>
           <p style={{ margin: "0.2rem 0 0", fontSize: "0.8rem", color: "var(--ink-2)" }}>
-            Required for volunteers 18 years or younger.
+            Required for volunteers under 18.
           </p>
         </div>
         <span className="pill pill--pend text-[0.7rem] py-0.5 px-2">Minor Requirement</span>
@@ -48,8 +55,10 @@ export function GuardianConsentFields({
           <input
             id="guardianName"
             type="text"
+            required={required}
             placeholder="Parent or legal guardian name"
             value={guardianName}
+            className={errors?.guardianName ? "input-error" : ""}
             onChange={(e) =>
               onChange({ guardianName: e.target.value, guardianContact, guardianConsent })
             }
@@ -66,8 +75,10 @@ export function GuardianConsentFields({
           <input
             id="guardianContact"
             type="text"
+            required={required}
             placeholder="Phone number or email"
             value={guardianContact}
+            className={errors?.guardianContact ? "input-error" : ""}
             onChange={(e) =>
               onChange({ guardianName, guardianContact: e.target.value, guardianConsent })
             }
@@ -81,7 +92,7 @@ export function GuardianConsentFields({
       </div>
 
       <label
-        className="checkline"
+        className={`checkline${errors?.guardianConsent ? " has-error" : ""}`}
         style={{
           marginTop: "0.75rem",
           display: "flex",
@@ -95,6 +106,7 @@ export function GuardianConsentFields({
         <input
           id="guardianConsent"
           type="checkbox"
+          required={required}
           aria-label="Guardian consent"
           checked={guardianConsent}
           onChange={(e) =>

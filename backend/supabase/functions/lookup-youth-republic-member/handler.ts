@@ -10,6 +10,7 @@ export interface LookupYouthRepublicMemberInput {
 }
 
 export interface YouthRepublicMemberResult {
+  volunteerId: string;
   volunteerCode: string;
   fullName: string;
   email: string | null;
@@ -47,7 +48,7 @@ export async function lookupYouthRepublicMember(
     const limit = Math.min(Math.max(Number(input.limit) || 8, 1), 20);
     const { data, error } = await supabase
       .from("volunteers")
-      .select("volunteer_code, full_name, email, profile_picture_url, status")
+      .select("id, volunteer_code, full_name, email, profile_picture_url, status")
       // Only identity-verified volunteers. pending_verification and rejected stay out.
       .eq("status", "active")
       .or(`volunteer_code.ilike.%${q}%,full_name.ilike.%${q}%,email.ilike.%${q}%`)
@@ -58,6 +59,7 @@ export async function lookupYouthRepublicMember(
     }
 
     const members: YouthRepublicMemberResult[] = (data || []).map((row) => ({
+      volunteerId: row.id,
       volunteerCode: row.volunteer_code,
       fullName: row.full_name,
       email: row.email ?? null,
@@ -76,7 +78,7 @@ export async function lookupYouthRepublicMember(
   // Query Youth Republic volunteers table case-insensitively
   const { data: volunteer, error } = await supabase
     .from("volunteers")
-    .select("volunteer_code, full_name, email, profile_picture_url, status")
+    .select("id, volunteer_code, full_name, email, profile_picture_url, status")
     .ilike("volunteer_code", queryCode)
     .maybeSingle();
 
@@ -88,6 +90,7 @@ export async function lookupYouthRepublicMember(
   if (block) throw new Error(block);
 
   return {
+    volunteerId: volunteer.id,
     volunteerCode: volunteer.volunteer_code,
     fullName: volunteer.full_name,
     email: volunteer.email ?? null,

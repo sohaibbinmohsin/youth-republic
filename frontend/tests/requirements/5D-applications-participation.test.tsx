@@ -110,7 +110,7 @@ describe("§5D Applying — reuses the stored profile, asks only opportunity-spe
     await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
     await user.click(screen.getByRole("button", { name: "Submit application" }));
 
-    expect(await screen.findByText("id_doc_required")).toBeInTheDocument();
+    expect((await screen.findAllByText(/identification document number/i)).length).toBeGreaterThan(0);
   });
 });
 

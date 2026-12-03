@@ -20,8 +20,11 @@ import { GuardianConsentFields, type GuardianConsentValue } from "@/components/G
 import { isMinor } from "@/lib/ageUtils";
 import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
+import { OfficialDocumentHint } from "@/components/OfficialDocumentHint";
 import { INSTITUTIONS, CITIES, PAKISTAN_PROVINCES, COUNTRIES } from "@/lib/formDatasets";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
+import { describeApiError, scrollToFirstFormError } from "@/lib/registrationErrors";
+import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
 
 export interface VolunteerInitialProfile {
   id?: string;
@@ -97,6 +100,7 @@ export const ApplyForm = forwardRef<
     initialAnswers?: Record<string, AnswerValue> | null;
     initialProfileDraft?: Partial<ProfileDraftState> | null;
     onDirtyChange?: (dirty: boolean) => void;
+    emailVerified?: boolean;
     children?: React.ReactNode;
     summaryCard?: React.ReactNode;
   }
@@ -110,6 +114,7 @@ export const ApplyForm = forwardRef<
     initialAnswers,
     initialProfileDraft,
     onDirtyChange,
+    emailVerified,
     children,
     summaryCard,
   },
@@ -256,6 +261,12 @@ export const ApplyForm = forwardRef<
 
   const isMinorApplicant = Boolean(profileDraft.dob && isMinor(profileDraft.dob));
 
+  useEffect(() => {
+    if (!isMinorApplicant && profileDraft.idDocType === "b_form") {
+      setProfileDraft((prev) => (prev.idDocType === "b_form" ? { ...prev, idDocType: "cnic" } : prev));
+    }
+  }, [isMinorApplicant, profileDraft.idDocType]);
+
   async function uploadFilesForField(field: FieldDef): Promise<string[]> {
     const files = filesByField[field.id] ?? [];
     const ids: string[] = [];
@@ -374,6 +385,13 @@ export const ApplyForm = forwardRef<
     setSubmitting(true);
 
     try {
+      if (emailVerified === false) {
+        setError(UNVERIFIED_APPLY_MESSAGE);
+        setSubmitting(false);
+        scrollToFirstFormError();
+        return;
+      }
+
       const currentErrors: Record<string, string> = {};
 
       // 1. Validate pending profile details if requested
@@ -402,9 +420,8 @@ export const ApplyForm = forwardRef<
           if (!profileDraft.guardianConsent) {
             currentErrors.guardianConsent = "Guardian consent is required for volunteers under 18";
           }
-          if (profileDraft.idDocType !== "b_form") {
-            currentErrors.idDocType = "Volunteers under 18 must provide a B-Form";
-          }
+        } else if (profileDraft.idDocType === "b_form") {
+          currentErrors.idDocType = "B-Form is only allowed for volunteers under 18";
         }
       }
 
@@ -445,6 +462,7 @@ export const ApplyForm = forwardRef<
         setFieldErrors(currentErrors);
         setError("Please fix the highlighted fields.");
         setSubmitting(false);
+        scrollToFirstFormError();
         return;
       }
 
@@ -473,6 +491,7 @@ export const ApplyForm = forwardRef<
               guardianName: isMinorApplicant ? profileDraft.guardianName.trim() : undefined,
               guardianContact: isMinorApplicant ? profileDraft.guardianContact.trim() : undefined,
               guardianConsent: isMinorApplicant ? profileDraft.guardianConsent : undefined,
+              emergencyContact: { name: emergencyName, phone: emergencyPhone },
             },
             accessToken,
           );
@@ -518,15 +537,58 @@ export const ApplyForm = forwardRef<
       onSuccess();
     } catch (err) {
       if (err instanceof ValidationError) {
-        setFieldErrors(err.fieldErrors);
-        setError("Please fix the highlighted fields.");
+        const code = err.message;
+        const friendly = describeApiError(code);
+        const fe = Object.keys(err.fieldErrors ?? {}).length > 0 ? err.fieldErrors : friendly.fieldErrors;
+        setFieldErrors(fe);
+        setError(
+          Object.keys(err.fieldErrors ?? {}).length > 0
+            ? "Please fix the highlighted fields."
+            : friendly.message,
+        );
+      } else if (err instanceof Error && err.message === "email_unverified") {
+        setError(UNVERIFIED_APPLY_MESSAGE);
+      } else if (err instanceof Error) {
+        const friendly = describeApiError(err.message);
+        setFieldErrors(friendly.fieldErrors);
+        // Always show the specific reason: the field it maps to may not be
+        // rendered (e.g. profile summary view), so never rely on highlights alone.
+        setError(friendly.message);
       } else {
-        setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+        setError("Something went wrong. Please try again.");
       }
+      scrollToFirstFormError();
     } finally {
       setSubmitting(false);
     }
   }
+
+  const emergencyContactFields = (
+    <div className="grid-2">
+      <div className={`field ${fieldErrors.emergencyContactName ? "has-error" : ""}`}>
+        <label htmlFor="a-emergency-name">Emergency contact name *</label>
+        <input
+          id="a-emergency-name"
+          value={profileDraft.emergencyContactName}
+          onChange={(e) => setProfileField("emergencyContactName", e.target.value)}
+          placeholder="Contact name"
+          autoComplete="name"
+        />
+        {fieldErrors.emergencyContactName && <p className="field__error">{fieldErrors.emergencyContactName}</p>}
+      </div>
+      <div className={`field ${fieldErrors.emergencyContactPhone ? "has-error" : ""}`}>
+        <label htmlFor="a-emergency-phone">Emergency contact phone *</label>
+        <input
+          id="a-emergency-phone"
+          value={profileDraft.emergencyContactPhone}
+          onChange={(e) => setProfileField("emergencyContactPhone", e.target.value)}
+          placeholder="Contact phone"
+          autoComplete="tel"
+        />
+        {fieldErrors.emergencyContactPhone && <p className="field__error">{fieldErrors.emergencyContactPhone}</p>}
+      </div>
+    </div>
+  );
 
   return (
     <form onSubmit={handleSubmit} className="apply-form" id="applyForm" noValidate>
@@ -567,6 +629,7 @@ export const ApplyForm = forwardRef<
             <input id="a-email" type="email" value={profile.email ?? ""} readOnly />
             <p className="hint">These come from your profile. Update them in Profile if they&rsquo;ve changed.</p>
           </div>
+          {emergencyContactFields}
         </>
       ) : (
         /* Incomplete Profile - Collect Missing Details directly in application */
@@ -590,6 +653,7 @@ export const ApplyForm = forwardRef<
                 onChange={(e) => setProfileField("fullName", e.target.value)}
                 placeholder="e.g. Ayesha Khan"
               />
+              <OfficialDocumentHint />
               {fieldErrors.fullName && <p className="field__error">{fieldErrors.fullName}</p>}
             </div>
 
@@ -606,9 +670,10 @@ export const ApplyForm = forwardRef<
             </div>
           </div>
 
-          <div className="field">
+          <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>
             <label htmlFor="a-email">Email</label>
             <input id="a-email" type="email" value={profileDraft.email} readOnly />
+            {fieldErrors.email && <p className="field__error">{fieldErrors.email}</p>}
           </div>
 
           <div className="grid-2">
@@ -619,6 +684,7 @@ export const ApplyForm = forwardRef<
                 value={profileDraft.dob}
                 onChange={(val) => setProfileField("dob", val)}
               />
+              <OfficialDocumentHint />
               {fieldErrors.dob && <p className="field__error">{fieldErrors.dob}</p>}
             </div>
 
@@ -715,6 +781,8 @@ export const ApplyForm = forwardRef<
             {fieldErrors.degreeProgram && <p className="field__error">{fieldErrors.degreeProgram}</p>}
           </div>
 
+          {emergencyContactFields}
+
           {/* ID Document Selection & Input */}
           <div className="grid-2 pt-2">
             <div className={`field ${fieldErrors.idDocType ? "has-error" : ""}`}>
@@ -735,10 +803,13 @@ export const ApplyForm = forwardRef<
                 error={!!fieldErrors.idDocType}
                 options={
                   isMinorApplicant
-                    ? [{ value: "b_form", label: "B-Form (Under 18)" }]
+                    ? [
+                        { value: "b_form", label: "B-Form (Child Registration Certificate)" },
+                        { value: "cnic", label: "CNIC (National Identity Card)" },
+                        { value: "passport", label: "Passport" },
+                      ]
                     : [
-                        { value: "cnic", label: "CNIC (Adult)" },
-                        { value: "b_form", label: "B-Form (Under 18)" },
+                        { value: "cnic", label: "CNIC (National Identity Card)" },
                         { value: "passport", label: "Passport" },
                       ]
                 }
@@ -768,15 +839,21 @@ export const ApplyForm = forwardRef<
                   profileDraft.idDocType === "passport" ? "e.g. AB1234567" : "35202-1234567-1"
                 }
               />
+              <OfficialDocumentHint />
               {fieldErrors.idDocNumber && <p className="field__error">{fieldErrors.idDocNumber}</p>}
             </div>
           </div>
 
-          <CnicUploadField
-            accessToken={accessToken}
-            docType={profileDraft.idDocType}
-            onUploaded={(attId) => setProfileField("idDocAttachmentId", attId)}
-          />
+          <div className={fieldErrors.idDocAttachmentId ? "field has-error" : ""}>
+            <CnicUploadField
+              accessToken={accessToken}
+              docType={profileDraft.idDocType}
+              onUploaded={(attId) => setProfileField("idDocAttachmentId", attId)}
+            />
+            {fieldErrors.idDocAttachmentId && (
+              <p className="field__error">{fieldErrors.idDocAttachmentId}</p>
+            )}
+          </div>
 
           {/* Minor Guardian Consent Fields */}
           {isMinorApplicant && (
@@ -784,6 +861,11 @@ export const ApplyForm = forwardRef<
               guardianName={profileDraft.guardianName}
               guardianContact={profileDraft.guardianContact}
               guardianConsent={profileDraft.guardianConsent}
+              errors={{
+                guardianName: fieldErrors.guardianName,
+                guardianContact: fieldErrors.guardianContact,
+                guardianConsent: fieldErrors.guardianConsent,
+              }}
               onChange={(val: GuardianConsentValue) => {
                 setProfileDraft((prev) => {
                   const next = {
@@ -795,37 +877,20 @@ export const ApplyForm = forwardRef<
                   updateDraftLocally(answers, next);
                   return next;
                 });
+                if (fieldErrors.guardianName || fieldErrors.guardianContact || fieldErrors.guardianConsent) {
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.guardianName;
+                    delete next.guardianContact;
+                    delete next.guardianConsent;
+                    return next;
+                  });
+                }
               }}
             />
           )}
         </div>
       )}
-
-      <div className="grid-2">
-        <div className={`field ${fieldErrors.emergencyContactName ? "has-error" : ""}`}>
-          <label htmlFor="a-emergency-name">Emergency contact name *</label>
-          <input
-            id="a-emergency-name"
-            value={profileDraft.emergencyContactName}
-            onChange={(e) => setProfileField("emergencyContactName", e.target.value)}
-            placeholder="Contact name"
-            autoComplete="name"
-          />
-          {fieldErrors.emergencyContactName && <p className="field__error">{fieldErrors.emergencyContactName}</p>}
-        </div>
-        <div className={`field ${fieldErrors.emergencyContactPhone ? "has-error" : ""}`}>
-          <label htmlFor="a-emergency-phone">Emergency contact phone *</label>
-          <input
-            id="a-emergency-phone"
-            value={profileDraft.emergencyContactPhone}
-            onChange={(e) => setProfileField("emergencyContactPhone", e.target.value)}
-            placeholder="Contact phone"
-            autoComplete="tel"
-          />
-          {fieldErrors.emergencyContactPhone && <p className="field__error">{fieldErrors.emergencyContactPhone}</p>}
-        </div>
-      </div>
-      <p className="hint">An emergency contact is required before you can submit.</p>
 
       {/* Dynamic Opportunity Form Questions — filter out legacy 'consent' checkbox (handled by fixed checkbox below) */}
       {form.fields.filter((f) => f.id !== "consent").length === 0 && (
@@ -845,7 +910,7 @@ export const ApplyForm = forwardRef<
         />
       ))}
 
-      <div style={{ margin: "1rem 0" }}>
+      <div className={fieldErrors.confirmed ? "has-error" : undefined} style={{ margin: "1rem 0" }}>
         <label className="checkline" style={{ cursor: "pointer" }}>
           <input
             type="checkbox"

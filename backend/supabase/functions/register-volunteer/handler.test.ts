@@ -124,27 +124,60 @@ Deno.test("registerVolunteer rejects a minor without guardian consent", async ()
   );
 });
 
-Deno.test("registerVolunteer rejects a minor presenting a cnic instead of a b-form", async () => {
+Deno.test("registerVolunteer accepts a minor presenting a cnic with complete guardian consent", async () => {
   const supabase = testClient();
   const authUserId = await createAuthUser(supabase);
-  await assertRejects(
-    () =>
-      registerVolunteer(supabase, {
-        authUserId,
-        ...baseInput,
-        email: baseInput.email(),
-        phone: baseInput.phone(),
-        dob: "2015-01-01",
-        idDocType: "cnic",
-        idDocNumber: `35202-${Math.floor(Math.random() * 10000000)}-1`,
-        idDocAttachmentId: crypto.randomUUID(),
-        guardianName: "Parent Name",
-        guardianContact: "0300-9999999",
-        guardianConsent: true,
-      }),
-    Error,
-    "b_form_required_for_minor",
-  );
+  const idDocNumber = `35202-${Math.floor(Math.random() * 10000000)}-1`;
+  const result = await registerVolunteer(supabase, {
+    authUserId,
+    ...baseInput,
+    email: baseInput.email(),
+    phone: baseInput.phone(),
+    dob: "2015-01-01",
+    idDocType: "cnic",
+    idDocNumber,
+    idDocAttachmentId: await createIdDoc(supabase, authUserId),
+    guardianName: "Parent Name",
+    guardianContact: "0300-9999999",
+    guardianConsent: true,
+  });
+  assertEquals(typeof result.volunteerId, "string");
+
+  const { data: volunteer } = await supabase
+    .from("volunteers")
+    .select("id_doc_type, id_doc_number")
+    .eq("id", result.volunteerId)
+    .single();
+  assertEquals(volunteer!.id_doc_type, "cnic");
+  assertEquals(volunteer!.id_doc_number, idDocNumber);
+});
+
+Deno.test("registerVolunteer accepts a minor presenting a passport with complete guardian consent", async () => {
+  const supabase = testClient();
+  const authUserId = await createAuthUser(supabase);
+  const idDocNumber = `AB${Math.floor(Math.random() * 10000000)}`;
+  const result = await registerVolunteer(supabase, {
+    authUserId,
+    ...baseInput,
+    email: baseInput.email(),
+    phone: baseInput.phone(),
+    dob: "2015-01-01",
+    idDocType: "passport",
+    idDocNumber,
+    idDocAttachmentId: await createIdDoc(supabase, authUserId),
+    guardianName: "Parent Name",
+    guardianContact: "0300-9999999",
+    guardianConsent: true,
+  });
+  assertEquals(typeof result.volunteerId, "string");
+
+  const { data: volunteer } = await supabase
+    .from("volunteers")
+    .select("id_doc_type, id_doc_number")
+    .eq("id", result.volunteerId)
+    .single();
+  assertEquals(volunteer!.id_doc_type, "passport");
+  assertEquals(volunteer!.id_doc_number, idDocNumber);
 });
 
 Deno.test("registerVolunteer rejects a pending identity-doc attachment", async () => {

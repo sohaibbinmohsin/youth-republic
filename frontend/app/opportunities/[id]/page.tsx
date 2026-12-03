@@ -11,9 +11,17 @@ import { LiveIndicator } from "@/components/LiveIndicator";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { isDisplayableLogo } from "@/lib/orgLogo";
 import { DuotoneArt, getOrgConfig } from "@/components/DuotoneArt";
+import { coverBackgroundImage } from "@/lib/coverImage";
 import { fetchOpportunityServer as fetchOpportunity } from "@/lib/opportunityDataServer";
 import { ApplyHint } from "@/components/ApplyHint";
+import { OpportunityVerificationNotice } from "@/components/UnverifiedProfileNoticeCard";
 import { buildOpportunityShareMetadata, getPublicSiteUrl, toShareDrive } from "@/lib/og/shareCard";
+import {
+  MULTIPLE_CITIES_LABEL,
+  cardCityLabel,
+  driveCityDetailLabel,
+  noticeboardDriveCities,
+} from "@/lib/noticeboardCities";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
@@ -62,6 +70,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   const orgColor = org.brand_color ?? orgConf.color;
   const orgMonogram = orgConf.monogram;
 
+  const driveCities = noticeboardDriveCities(opp);
   const causeKey = (opp.type || "").toLowerCase();
   const tagClass =
     causeKey === "environment" ? "tag--env" :
@@ -85,9 +94,17 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     activityEndAt: opp.activity_end_at,
   });
 
+  const coverImage = coverBackgroundImage(opp.cover_image_url);
+  const cityLabel = cardCityLabel(driveCities);
   const locationDisplay = opp.is_online
     ? "Online"
-    : (opp.location ?? "Lahore");
+    : cityLabel === MULTIPLE_CITIES_LABEL
+      ? MULTIPLE_CITIES_LABEL
+      : driveCities.length > 1
+        ? opp.venue?.trim()
+          ? `${opp.venue.trim()}, ${cityLabel}`
+          : cityLabel
+        : (opp.location ?? opp.city ?? "Lahore");
 
   return (
     <section data-route="opportunity" className="pb-12">
@@ -99,16 +116,17 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
       {/* Clean Top Cover Banner with Logo Layover */}
       <div className="detail-cover">
         <div className="detail-cover__frame">
-          {opp.cover_image_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={opp.cover_image_url}
-              alt={opp.name}
-              loading="lazy"
-              decoding="async"
+          {/* Same poster the noticeboard uses when a drive has no cover.
+              It stays underneath the photo so a missing or failed file
+              shows that poster instead of a broken-image icon. */}
+          <DuotoneArt type={opp.type} monogram={orgMonogram} isDetail={true} />
+          {coverImage && (
+            <div
+              className="detail-cover__photo"
+              role="img"
+              aria-label={opp.name}
+              style={{ backgroundImage: coverImage }}
             />
-          ) : (
-            <DuotoneArt type={opp.type} monogram={orgMonogram} isDetail={true} />
           )}
         </div>
 
@@ -206,7 +224,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           </div>
         </div>
 
-        {/* Right Aside: Key Details Card */}
+        {/* Right Aside: Key Details Card + Unverified Notice */}
+        <div className="pane__aside-stack">
         <aside className="pane__aside aside-cta">
           {/* Organization Header Badge with Purple Verified Tick */}
           <div className="flex items-center gap-2.5 pb-3 mb-3 border-b border-[#E7E4DC]">
@@ -246,8 +265,12 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           <dl className="facts">
             {!opp.is_online && (
               <>
-                <dt>City</dt>
-                <dd>{opp.city || opp.location?.split(" · ")[0] || "Lahore"}</dd>
+                <dt>{driveCityDetailLabel(driveCities.length)}</dt>
+                <dd>
+                  {driveCities.length > 1
+                    ? driveCities.join(", ")
+                    : opp.city || opp.location?.split(" · ")[0] || "Lahore"}
+                </dd>
                 {Boolean(opp.venue?.trim() || (opp.location?.includes(" · ") && opp.location.split(" · ").slice(1).join(" · ").trim())) && (
                   <>
                     <dt>Venue</dt>
@@ -375,6 +398,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             )}
           </div>
         </aside>
+        <OpportunityVerificationNotice />
+        </div>
       </div>
 
       {/* Mobile Sticky Action Bar: rendered only when accepting applications */}

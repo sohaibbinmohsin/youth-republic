@@ -36,3 +36,25 @@ export function computeMiddlewareRedirect(input: MiddlewareRedirectInput): strin
 
   return null;
 }
+
+/**
+ * A recovery link that lands on the public site (usually `/`) would otherwise
+ * render the opportunity hub. Send it to the confirm route before that page loads.
+ */
+export function recoveryArrivalRedirect(pathname: string, search: string): string | null {
+  if (pathname === "/auth/confirm" || pathname === "/reset-password" || pathname.startsWith("/reset-password/")) {
+    return null;
+  }
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  if (params.get("type") !== "recovery") return null;
+  const tokenHash = params.get("token_hash");
+  const code = params.get("code");
+  if (!tokenHash && !code) return null;
+
+  const next = new URLSearchParams();
+  if (tokenHash) next.set("token_hash", tokenHash);
+  if (code) next.set("code", code);
+  next.set("type", "recovery");
+  next.set("next", params.get("next") || "/reset-password");
+  return `/auth/confirm?${next.toString()}`;
+}

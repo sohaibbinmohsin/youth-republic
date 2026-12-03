@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ApplyForm } from "./ApplyForm";
 import * as edgeFunctions from "@/lib/edgeFunctions";
+import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
 import type { OpportunityDetailRow } from "@/lib/opportunityData";
 
 vi.mock("@/lib/supabase/browserClient", () => ({
@@ -69,6 +70,7 @@ describe("ApplyForm (dynamic)", () => {
     );
 
     expect(screen.getByLabelText("Full name")).toHaveValue("Ayesha Khan");
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
     expect(screen.getByLabelText("Email")).toHaveValue("ayesha.k@example.com");
     expect(screen.getByLabelText(/Why do you want to volunteer\?/)).toBeInTheDocument();
     expect(screen.getByText("Preferred shift *")).toBeInTheDocument();
@@ -109,6 +111,32 @@ describe("ApplyForm (dynamic)", () => {
     });
   });
 
+  it("blocks submit when the email is unverified and still allows a draft", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        emailVerified={false}
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{ emergencyContactName: "Fatima Khan", emergencyContactPhone: "0300-1111111" }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I care about this cause.");
+    await user.click(screen.getByLabelText("Evening"));
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(UNVERIFIED_APPLY_MESSAGE);
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText(/Draft saved/i)).toBeInTheDocument();
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+  });
+
   it("blocks submission and highlights the missing required fields (client-side)", async () => {
     const user = userEvent.setup();
     render(
@@ -139,7 +167,7 @@ describe("ApplyForm (dynamic)", () => {
     await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
     await user.click(screen.getByRole("button", { name: "Submit application" }));
 
-    expect(await screen.findByText("opportunity_unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("This opportunity is no longer accepting applications.")).toBeInTheDocument();
   });
 
   it("renders a select dropdown question with custom card and updates selected answer", async () => {
@@ -207,6 +235,48 @@ describe("ApplyForm (dynamic)", () => {
     expect(screen.getByLabelText("Institution / University *")).toBeInTheDocument();
     expect(screen.getByLabelText("Degree program *")).toBeInTheDocument();
     expect(screen.getByLabelText(/CNIC number/i)).toBeInTheDocument();
+    expect(screen.getAllByText("Must match your official document.")).toHaveLength(3);
+
+    const card = screen.getByRole("heading", { name: "Your Profile Details" }).closest(".rounded-xl");
+    const emergencyName = screen.getByLabelText("Emergency contact name *");
+    const emergencyPhone = screen.getByLabelText("Emergency contact phone *");
+    expect(card).toContainElement(emergencyName);
+    expect(card).toContainElement(emergencyPhone);
+    const degree = screen.getByLabelText("Degree program *");
+    expect(degree.compareDocumentPosition(emergencyName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const documentType = screen.getByLabelText("Document type *");
+    expect(emergencyName.compareDocumentPosition(documentType) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("An emergency contact is required before you can submit.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/next of kin/i)).not.toBeInTheDocument();
+  });
+
+  it("keeps emergency contact inside the profile card and above guardian information", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{
+          fullName: "Bilal Ahmed",
+          email: "bilal@example.com",
+          hasPendingDetails: true,
+        }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Date of birth *"), "2015-01-01");
+
+    const card = screen.getByRole("heading", { name: "Your Profile Details" }).closest(".rounded-xl");
+    const emergencyName = screen.getByLabelText("Emergency contact name *");
+    const guardian = screen.getByRole("heading", { name: /Guardian Information/ });
+    const guardianCard = guardian.closest(".guardian-card");
+
+    expect(card).toContainElement(emergencyName);
+    expect(guardianCard).not.toContainElement(emergencyName);
+    expect(emergencyName.compareDocumentPosition(guardian) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText("An emergency contact is required before you can submit.")).not.toBeInTheDocument();
   });
 
   it("saves draft to cloud and shows confirmation notice when clicking Save draft", async () => {
@@ -253,5 +323,38 @@ describe("ApplyForm (dynamic)", () => {
     expect(await screen.findByText("Emergency contact name is required")).toBeInTheDocument();
     expect(screen.getByText("Emergency contact phone is required")).toBeInTheDocument();
     expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+  });
+
+  it("allows B-Form, CNIC, and Passport for minors and shows inline guardian errors when missing", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{
+          fullName: "Bilal Ahmed",
+          email: "bilal@example.com",
+          hasPendingDetails: true,
+        }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Date of birth *"), "2015-01-01");
+
+    const docTypeSelect = screen.getByRole("combobox", { name: /Document type/i });
+    await user.click(docTypeSelect);
+    expect(screen.getByRole("option", { name: /B-Form/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /CNIC \(National Identity Card\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Passport/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /CNIC \(National Identity Card\)/i }));
+
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByText("Guardian name is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian contact is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian consent is required for volunteers under 18")).toBeInTheDocument();
+    expect(screen.queryByText(/must provide a B-Form/i)).not.toBeInTheDocument();
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
   });
 });

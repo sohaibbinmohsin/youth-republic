@@ -4,7 +4,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { RegisterForm } from "./RegisterForm";
 import * as edgeFunctions from "@/lib/edgeFunctions";
 
-vi.mock("@/lib/edgeFunctions");
+vi.mock("@/lib/edgeFunctions", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/edgeFunctions")>();
+  return {
+    ...actual,
+    registerVolunteer: vi.fn(),
+  };
+});
 
 async function fillBaseFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Full name"), "Test Volunteer");
@@ -15,6 +21,8 @@ async function fillBaseFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Institution"), "Test University");
   await user.type(screen.getByLabelText("Degree program"), "BSCS");
   await user.selectOptions(screen.getByLabelText("Gender"), "female");
+  await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
+  await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
 }
 
 describe("RegisterForm", () => {
@@ -22,6 +30,16 @@ describe("RegisterForm", () => {
 
   beforeEach(() => {
     vi.mocked(edgeFunctions.registerVolunteer).mockReset();
+  });
+
+  it("tells the volunteer that name, date of birth, and CNIC must match their document", () => {
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload />);
+    const notes = screen.getAllByText("Must match your official document.");
+    expect(notes).toHaveLength(3);
+    expect(screen.getByLabelText("Full name").closest(".field")).toContainElement(notes[0]);
+    expect(screen.getByLabelText("Date of birth").closest(".field")).toContainElement(notes[1]);
+    expect(screen.getByLabelText("CNIC number").closest(".field")).toContainElement(notes[2]);
+    expect(screen.getByLabelText("Email").closest(".field")).not.toHaveTextContent("Must match your official document.");
   });
 
   it("does not show guardian fields for an adult DOB", async () => {
@@ -49,7 +67,12 @@ describe("RegisterForm", () => {
 
     await waitFor(() => {
       expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
-        expect.objectContaining({ fullName: "Test Volunteer", email: "test@example.com", dob: "1999-01-01" }),
+        expect.objectContaining({
+          fullName: "Test Volunteer",
+          email: "test@example.com",
+          dob: "1999-01-01",
+          emergencyContact: { name: "Sara Khan", phone: "0300 7654321" },
+        }),
         accessToken,
       );
     });
@@ -78,8 +101,7 @@ describe("RegisterForm", () => {
     expect(emailField).toHaveValue("signedup@example.com");
   });
 
-  it("shows the server error message when registration fails", async () => {
-    vi.mocked(edgeFunctions.registerVolunteer).mockRejectedValue(new Error("minor_consent_required"));
+  it("blocks submit for a minor when guardian name, contact, or consent is missing", async () => {
     const user = userEvent.setup();
     render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
 
@@ -87,7 +109,28 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Date of birth"), "2015-01-01");
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
-    expect(await screen.findByText("minor_consent_required")).toBeInTheDocument();
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+    expect(screen.getByText("Guardian name is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian contact is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian consent is required for volunteers under 18")).toBeInTheDocument();
+    expect(screen.getByLabelText("Guardian name")).toBeRequired();
+    expect(screen.getByLabelText("Guardian contact")).toBeRequired();
+    expect(screen.getByLabelText("Guardian consent")).toBeRequired();
+  });
+
+  it("shows the server error message when registration fails", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockRejectedValue(new Error("minor_consent_required"));
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Date of birth"), "2015-01-01");
+    await user.type(screen.getByLabelText("Guardian name"), "Parent Name");
+    await user.type(screen.getByLabelText("Guardian contact"), "0300-9999999");
+    await user.click(screen.getByLabelText("Guardian consent"));
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    expect(await screen.findByText("Please fix the highlighted fields.")).toBeInTheDocument();
   });
 
   it("shows empty emergency contact fields before the form has been saved", () => {
@@ -95,6 +138,11 @@ describe("RegisterForm", () => {
 
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact name")).toBeRequired();
+    expect(screen.getByLabelText("Emergency contact phone")).toBeRequired();
+    expect(screen.getByLabelText("Full name")).toBeRequired();
+    expect(screen.queryByText(/next of kin/i)).not.toBeInTheDocument();
+    expect(screen.queryByText("An emergency contact is required before you can submit.")).not.toBeInTheDocument();
   });
 
   it("sends the emergency contact with the profile when it is filled in", async () => {
@@ -104,8 +152,6 @@ describe("RegisterForm", () => {
 
     await fillBaseFields(user);
     await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
-    await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
-    await user.type(screen.getByLabelText("Emergency contact phone"), "03007654321");
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     await waitFor(() => {
@@ -134,7 +180,7 @@ describe("RegisterForm", () => {
     expect(screen.queryByText("YR-2026-000001")).not.toBeInTheDocument();
     expect(screen.queryByText(/your Volunteer ID/i)).not.toBeInTheDocument();
     expect(screen.getByLabelText("Full name")).toHaveValue("Test Volunteer");
-    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
+    expect(screen.getByLabelText("Emergency contact name")).toHaveValue("Sara Khan");
   });
 
   it("blocks submit and shows which fields are missing when mandatory fields are left blank", async () => {
@@ -145,6 +191,23 @@ describe("RegisterForm", () => {
 
     expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
     expect(screen.getByText(/please fill in.*full name/i)).toBeInTheDocument();
+    expect(screen.getByText("Full name is required")).toBeInTheDocument();
+    expect(screen.getByText("Emergency contact name is required")).toBeInTheDocument();
+    expect(screen.getByText("Emergency contact phone is required")).toBeInTheDocument();
+    expect(screen.getByText("City is required")).toBeInTheDocument();
+    expect(screen.getByText("Date of birth is required")).toBeInTheDocument();
+  });
+
+  it("shows a required error when a prefilled name is cleared", async () => {
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" initialFullName="Ayesha Khan" />);
+
+    await user.clear(screen.getByLabelText("Full name"));
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+    expect(screen.getByText("Full name is required")).toBeInTheDocument();
+    expect(screen.getByLabelText("Full name").closest(".field")).toHaveClass("has-error");
   });
 
   it("formats 0-prefixed and +-prefixed phone numbers automatically as the user types", async () => {
@@ -208,20 +271,45 @@ describe("RegisterForm", () => {
     });
   });
 
-  it("restricts document type to B-Form for minors and displays minor-specific wording", async () => {
+  it("allows B-Form, CNIC, and Passport for minors and lets them select CNIC or Passport", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v3", volunteerCode: "YR-2026-000003" });
     const user = userEvent.setup();
     render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload={true} />);
 
     await user.type(screen.getByLabelText("Date of birth"), "2015-01-01");
 
-    expect(screen.getByText("B-Form Details & Document")).toBeInTheDocument();
+    expect(screen.getByText("Identity Details & Document")).toBeInTheDocument();
     expect(screen.getByLabelText("B-Form number")).toBeInTheDocument();
     const docTypeSelect = screen.getByRole("combobox", { name: /Document type/i });
     await user.click(docTypeSelect); // open popup
     expect(screen.getByRole("option", { name: /B-Form/i })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /Passport/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /CNIC \(National Identity Card\)/i })).not.toBeInTheDocument();
-    await user.click(document.body); // close popup
+    expect(screen.getByRole("option", { name: /CNIC \(National Identity Card\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Passport/i })).toBeInTheDocument();
+
+    // Select Passport for a minor — should not reset back to B-Form
+    await user.click(screen.getByRole("option", { name: /Passport/i }));
+    const passportInput = screen.getByLabelText("Passport number");
+    expect(passportInput).toBeInTheDocument();
+    await user.type(passportInput, "AB9876543");
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Guardian name"), "Parent Name");
+    await user.type(screen.getByLabelText("Guardian contact"), "0300-9999999");
+    await user.click(screen.getByLabelText("Guardian consent"));
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          idDocType: "passport",
+          idDocNumber: "AB9876543",
+          guardianName: "Parent Name",
+          guardianContact: "0300-9999999",
+          guardianConsent: true,
+        }),
+        accessToken,
+      );
+    });
   });
 
   it("restricts document type for adults to CNIC and Passport only (no B-Form)", async () => {
@@ -248,6 +336,22 @@ describe("RegisterForm", () => {
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     expect(await screen.findByText("This identification number is already registered with another account.")).toBeInTheDocument();
+  });
+
+  it("maps HTTP 422 ValidationError with empty fieldErrors to the matching field error", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockRejectedValue(
+      new edgeFunctions.ValidationError({}, "phone_already_registered"),
+    );
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload={true} />);
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
+    await user.type(screen.getByLabelText("CNIC number"), "35202-1234567-1");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    expect(await screen.findByText("This phone number is already registered with another account.")).toBeInTheDocument();
+    expect(screen.queryByText("phone_already_registered")).not.toBeInTheDocument();
   });
 
   it("validates and highlights CNIC number when showCnicUpload is true and submitted empty", async () => {

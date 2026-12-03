@@ -35,6 +35,7 @@ export async function handler(req: Request): Promise<Response> {
           "id_doc_already_registered",
           "phone_already_registered",
           "email_already_registered",
+          "volunteer_profile_exists",
           "id_doc_attachment_required",
         ].includes(message)
       ? 422

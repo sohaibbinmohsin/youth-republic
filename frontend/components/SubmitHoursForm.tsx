@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { finalizeAttachment, requestAttachmentUpload, submitHours } from "@/lib/edgeFunctions";
+import { PhotoLightbox } from "@/components/PhotoLightbox";
 
 const ERROR_TEXT: Record<string, string> = {
   drive_not_started: "This drive hasn't started yet, so hours can't be logged for it.",
@@ -9,6 +10,7 @@ const ERROR_TEXT: Record<string, string> = {
   invalid_input: "Please check the date and hours and try again.",
   forbidden: "You're not on this drive, so you can't log hours for it.",
   participation_not_active: "Your place on this drive isn't active, so hours can't be logged.",
+  volunteer_unverified: "Your profile must be verified before you can log hours. If you're facing difficulty, contact support@themohsinproject.org.",
   unauthorized: "Your session has expired. Please sign in again.",
   mime_not_allowed: "Upload a JPEG, PNG, or WebP image.",
   file_too_large: "That photo is over the 8 MB limit. Choose a smaller one.",
@@ -71,6 +73,7 @@ export function SubmitHoursForm({
   const [note, setNote] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ date?: string; hours?: string }>({});
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +82,7 @@ export function SubmitHoursForm({
   useEffect(() => {
     if (!photoFile) {
       setPhotoPreview(null);
+      setLightboxOpen(false);
       return;
     }
     const url = previewUrlFor(photoFile);
@@ -88,6 +92,7 @@ export function SubmitHoursForm({
 
   function clearPhoto() {
     setPhotoFile(null);
+    setLightboxOpen(false);
     setPhotoError(null);
     if (photoInputRef.current) photoInputRef.current.value = "";
   }
@@ -188,7 +193,7 @@ export function SubmitHoursForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} noValidate className="log-hours__form">
       <div className="log-hours__row">
         <div className={`field${fieldErrors.date ? " has-error" : ""}`}>
           <label htmlFor="activityDate">Date</label>
@@ -240,37 +245,101 @@ export function SubmitHoursForm({
         <label htmlFor="hoursPhoto">
           Photo <span className="log-hours__optional">(optional)</span>
         </label>
-        <label className="upload">
-          <input
-            ref={photoInputRef}
-            id="hoursPhoto"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            aria-invalid={Boolean(photoError)}
-            disabled={submitting}
-            onChange={handlePhotoChange}
-          />
-          <span className="upload__btn">Choose photo</span>
-          <span className="upload__name">{photoFile ? photoFile.name : "No photo selected"}</span>
-        </label>
+        <input
+          ref={photoInputRef}
+          id="hoursPhoto"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          aria-invalid={Boolean(photoError)}
+          disabled={submitting}
+          onChange={handlePhotoChange}
+          className="sr-only"
+        />
+        <div className="log-hours__photo-row">
+          {!photoFile ? (
+            <label
+              htmlFor="hoursPhoto"
+              className="log-hours__photo-add"
+              aria-label="Add photo"
+              title="Add photo"
+            >
+              <svg
+                width="26"
+                height="26"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+            </label>
+          ) : (
+            <div className="log-hours__thumb-wrap">
+              <button
+                type="button"
+                className="log-hours__thumb-btn"
+                aria-label={`View ${photoFile.name}`}
+                onClick={() => {
+                  if (photoPreview) setLightboxOpen(true);
+                }}
+              >
+                {photoPreview ? (
+                  <img src={photoPreview} alt={photoFile.name} className="log-hours__preview" />
+                ) : (
+                  <span className="text-[11px] text-[var(--ink-2)] px-1 truncate block">
+                    {photoFile.name}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                className="log-hours__thumb-remove"
+                aria-label="Remove photo"
+                onClick={clearPhoto}
+              >
+                <svg
+                  width="12"
+                  height="12"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
         <p className="hint">A picture from the shift. JPEG, PNG, or WebP, up to 8 MB.</p>
-        {photoFile && (
-          <button type="button" className="log-hours__photo-remove" onClick={clearPhoto}>
-            Remove photo
-          </button>
-        )}
-        {photoPreview && (
-          <img src={photoPreview} alt="Selected photo" className="log-hours__preview" />
-        )}
         {photoError && <p className="field-error-text" role="alert">{photoError}</p>}
       </div>
 
-      <div style={{ display: "flex", justifyContent: "flex-end" }}>
-        <button type="submit" disabled={submitting} className="btn btn--primary">
-          {submitting ? "Submitting…" : "Submit hours"}
-        </button>
+      <div className="log-hours__actions">
+        {error && (
+          <p className="log-hours__error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="log-hours__submit-wrap">
+          <button type="submit" disabled={submitting} className="btn btn--primary log-hours__submit">
+            {submitting ? "Submitting…" : "Submit hours"}
+          </button>
+        </div>
       </div>
-      {error && <p className="text-sm text-red-600 text-right" style={{ marginTop: ".5rem" }}>{error}</p>}
+
+      <PhotoLightbox
+        src={lightboxOpen ? photoPreview : null}
+        alt={photoFile?.name || "Selected photo"}
+        onClose={() => setLightboxOpen(false)}
+      />
     </form>
   );
 }

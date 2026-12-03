@@ -4,12 +4,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import PortfolioPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import * as edgeFunctions from "@/lib/edgeFunctions";
+import { getIdentityDocumentOnFile, updateProfileField, updateSensitiveField } from "@/lib/edgeFunctions";
 
 vi.mock("@/lib/supabase/browserClient");
 vi.mock("@/lib/edgeFunctions", () => ({
   getIdentityDocumentOnFile: vi.fn().mockResolvedValue({ onFile: false, filename: null }),
   getVolunteerPortfolio: vi.fn().mockResolvedValue({ programmes: [] }),
   getAttachment: vi.fn(),
+  updateProfileField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
+  updateSensitiveField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
 }));
 
 interface Fixtures {
@@ -17,6 +20,9 @@ interface Fixtures {
     id: string;
     full_name: string;
     city: string;
+    province?: string | null;
+    country?: string | null;
+    gender?: string | null;
     institution?: string | null;
     created_at: string;
     profile_picture_url?: string | null;
@@ -25,7 +31,14 @@ interface Fixtures {
     identity_rejection_reason?: string | null;
     email?: string;
     phone?: string;
+    dob?: string | null;
+    id_doc_type?: string | null;
+    id_doc_number?: string | null;
+    degree_program?: string | null;
     emergency_contact?: { name: string; phone: string } | null;
+    guardian_name?: string | null;
+    guardian_contact?: string | null;
+    guardian_consent_at?: string | null;
   } | null;
   totalVerifiedHours: number;
   chapterLink?: { chapters: { name: string } } | null;
@@ -50,8 +63,11 @@ interface Fixtures {
   }>;
 }
 
-function mockSupabase(f: Fixtures) {
-  const session = { access_token: "t", user: { id: "auth-1" } };
+function mockSupabase(f: Fixtures, emailConfirmedAt: string | null = null) {
+  const session = {
+    access_token: "t",
+    user: { id: "auth-1", email: f.volunteer?.email, email_confirmed_at: emailConfirmedAt },
+  };
   return {
     auth: { getSession: vi.fn().mockResolvedValue({ data: { session } }) },
     from(table: string) {
@@ -120,6 +136,8 @@ describe("PortfolioPage", () => {
     vi.mocked(edgeFunctions.getVolunteerPortfolio).mockReset();
     vi.mocked(edgeFunctions.getVolunteerPortfolio).mockResolvedValue({ programmes: [] } as never);
     vi.mocked(edgeFunctions.getAttachment).mockReset();
+    vi.mocked(getIdentityDocumentOnFile).mockReset();
+    vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: false, filename: null });
   });
 
   it("[6] shows a profile summary block: name, city, institution, current chapter", async () => {
@@ -172,8 +190,47 @@ describe("PortfolioPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Upload a new document" }));
     expect(screen.getByLabelText(/identity document/i)).toBeInTheDocument();
+    expect(document.getElementById("portfolio-identity-document")).toBeInTheDocument();
     expect(screen.getAllByText(/your identity document was rejected/i).length).toBeGreaterThan(1);
     expect(screen.getAllByText(/the photo is blurry and the name is cut off/i).length).toBeGreaterThan(1);
+  });
+
+  it("scrolls to the rejected identity document when details is already open", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          phone: "03001234567",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "rejected",
+          identity_rejection_reason: "The photo is blurry and the name is cut off.",
+          dob: "1999-01-01",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+
+    const scroll = vi.fn();
+    HTMLElement.prototype.scrollIntoView = scroll;
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+    const target = await screen.findByLabelText(/identity document/i);
+    const card = document.getElementById("portfolio-identity-document");
+    expect(card).toBeTruthy();
+    scroll.mockClear();
+
+    await user.click(screen.getByRole("button", { name: "Upload a new document" }));
+
+    expect(scroll).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+    expect(scroll.mock.contexts[0]).toBe(card);
+    expect(target).toHaveFocus();
+    expect(screen.getByRole("button", { name: /details/i })).toHaveAttribute("aria-current", "page");
   });
 
   it("renders profile picture in AvatarUpload if profile_picture_url is present", async () => {
@@ -390,7 +447,7 @@ describe("PortfolioPage", () => {
     expect(screen.getByText(/Rizq/)).toBeInTheDocument();
   });
 
-  it("shows the saved claim photo on the session the volunteer logged", async () => {
+  it("shows the saved claim photo as a clickable square thumbnail that opens a lightbox", async () => {
     const user = userEvent.setup();
     vi.mocked(edgeFunctions.getVolunteerPortfolio).mockResolvedValue({
       programmes: [{ sessions: [{ id: "ah-1", photoAttachmentIds: ["ph-1"] }] }],
@@ -414,18 +471,33 @@ describe("PortfolioPage", () => {
     render(<PortfolioPage />);
     await user.click(await screen.findByRole("button", { name: /1 session/i }));
 
-    expect(await screen.findByRole("img", { name: "Photo from this hours claim" })).toHaveAttribute(
-      "src",
-      "https://signed.example/shift.jpg",
-    );
+    const img = await screen.findByRole("img", { name: "Photo from this hours claim" });
+    expect(img).toHaveAttribute("src", "https://signed.example/shift.jpg");
     expect(edgeFunctions.getAttachment).toHaveBeenCalledWith({ attachmentId: "ph-1" }, "t");
+
+    await user.click(screen.getByRole("button", { name: "View photo from this hours claim" }));
+    expect(screen.getByRole("dialog", { name: "Photo from this hours claim" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close photo preview" }));
+    expect(screen.queryByRole("dialog", { name: "Photo from this hours claim" })).not.toBeInTheDocument();
   });
 
-  it("renders Portfolio details tab with editable profile fields", async () => {
+  it("renders Portfolio details tab with editable profile fields including gender, province, and country", async () => {
     const user = userEvent.setup();
     vi.mocked(getBrowserSupabaseClient).mockReturnValue(
       mockSupabase({
-        volunteer: { id: "vol-1", full_name: "Aisha Khan", city: "Lahore", institution: "LUMS", created_at: "2026-01-15T00:00:00Z" },
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          gender: "female",
+          city: "Lahore",
+          province: "Punjab",
+          country: "Pakistan",
+          institution: "LUMS",
+          degree_program: "BSc Computer Science",
+          phone: "0300-1111111",
+          dob: "2001-04-12",
+          created_at: "2026-01-15T00:00:00Z",
+        },
         totalVerifiedHours: 10,
       }) as never,
     );
@@ -436,11 +508,215 @@ describe("PortfolioPage", () => {
     const detailsTab = screen.getByRole("button", { name: /details/i });
     await user.click(detailsTab);
 
-    expect(await screen.findByLabelText("Phone number")).toBeInTheDocument();
-    expect(screen.getByLabelText("City")).toBeInTheDocument();
+    const phone = await screen.findByLabelText("Phone number");
+    const dob = screen.getByLabelText("Date of birth");
+    const contactRow = phone.closest(".portfolio-pair");
+    expect(contactRow).toHaveClass("grid-2");
+    expect(contactRow).toContainElement(dob);
+    expect(screen.getByRole("combobox", { name: "Gender" })).toHaveTextContent("Female");
+    expect(screen.getByLabelText("City")).toHaveValue("Lahore");
+    expect(screen.getByLabelText("Province")).toHaveValue("Punjab");
+    expect(screen.getByLabelText("Country")).toHaveValue("Pakistan");
     expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
+    const degree = screen.getByLabelText("Degree program");
+    expect(degree).toHaveValue("BSc Computer Science");
+    expect(degree).not.toHaveAttribute("readonly");
+    await user.clear(degree);
+    await user.type(degree, "BS Economics");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(updateProfileField).toHaveBeenCalledWith(
+        { fieldName: "degree_program", newValue: "BS Economics" },
+        "t",
+      );
+    });
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
+    expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Guardian name")).not.toBeInTheDocument();
+
+    const identityRow = screen.getByLabelText("Identification type").closest(".identity-pair");
+    expect(identityRow).toHaveClass("grid-2");
+    expect(identityRow).toContainElement(screen.getByLabelText("CNIC number"));
+    expect(screen.getByLabelText(/identity document/i)).toBeInTheDocument();
+  });
+
+  it("shows the editable guardian card with card-level actions under the card for minor volunteers", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-minor",
+          full_name: "Ali Raza",
+          email: "ali@example.com",
+          phone: "0300-2222222",
+          dob: "2014-05-10",
+          gender: "male",
+          city: "Lahore",
+          province: "Punjab",
+          country: "Pakistan",
+          institution: "Beaconhouse",
+          degree_program: "O-Levels",
+          id_doc_type: "b_form",
+          id_doc_number: "35202-1234567-1",
+          guardian_name: "Raza Ahmed",
+          guardian_contact: "0321-1234567",
+          guardian_consent_at: "2026-01-15T00:00:00Z",
+          created_at: "2026-01-15T00:00:00Z",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    expect(await screen.findByText("Guardian Information & Consent")).toBeInTheDocument();
+    const guardianName = screen.getByLabelText("Guardian name");
+    expect(guardianName).toHaveValue("Raza Ahmed");
+    expect(screen.getByLabelText("Guardian contact")).toHaveValue("0321-1234567");
+    expect(screen.getByLabelText("Guardian consent")).toBeChecked();
+
+    await user.clear(guardianName);
+    await user.type(guardianName, "Ahmed Raza");
+
+    const cardActions = document.querySelector(".field-actions.field-actions--card");
+    const guardianCard = document.querySelector(".guardian-card");
+    expect(cardActions).not.toBeNull();
+    expect(guardianCard).not.toBeNull();
+    expect(guardianCard!.contains(cardActions)).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(updateSensitiveField).toHaveBeenCalledWith(
+        {
+          fieldName: "guardian",
+          newValue: {
+            guardianName: "Ahmed Raza",
+            guardianContact: "0321-1234567",
+            guardianConsent: true,
+          },
+        },
+        "t",
+      );
+    });
+  });
+
+  it("hides the identity upload once the document is verified and tags the CNIC field", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "active",
+          id_doc_type: "cnic",
+          id_doc_number: "35202-1234567-1",
+          dob: "1999-06-15",
+        },
+        totalVerifiedHours: 10,
+      }) as never,
+    );
+    vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: true, filename: "cnic-scan.pdf" });
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    const cnic = await screen.findByLabelText("CNIC number");
+    expect(cnic).toHaveValue("35202-1234567-1");
+    expect(cnic).toHaveAttribute("readonly");
+    const cnicField = cnic.closest(".field");
+    expect(cnicField?.querySelector(".field-verified-label")).toHaveTextContent("Verified");
+    expect(cnicField?.querySelector(".field-actions")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/identity document/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/document on file/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/upload your cnic, b-form, or passport/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Identification type")).toHaveValue("CNIC (National Identity Card)");
+
+    const dob = screen.getByLabelText("Date of birth");
+    expect(dob).toHaveValue("15/06/1999");
+    expect(dob).toHaveAttribute("readonly");
+    const dobTag = dob.closest(".field")?.querySelector(".field-verified-label");
+    expect(dobTag).toHaveTextContent("Date of birth");
+    expect(dobTag?.querySelector(".pill")).toHaveTextContent("Verified");
+    expect(screen.queryByText("Must match your official document.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Choose date from calendar" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the identity upload card while the document is not verified", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "pending_verification",
+          id_doc_type: "cnic",
+          id_doc_number: "35202-1234567-1",
+          dob: "2001-01-01",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+    vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: true, filename: "cnic-scan.pdf" });
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    expect(await screen.findByLabelText(/identity document/i)).toBeInTheDocument();
+    expect(await screen.findByText("Document on file: cnic-scan.pdf")).toBeInTheDocument();
+    expect(screen.getByText(/upload your cnic, b-form, or passport/i)).toBeInTheDocument();
+    const cnicInput = screen.getByLabelText("CNIC number");
+    expect(cnicInput).not.toHaveAttribute("readonly");
+    const cnicField = cnicInput.closest(".field");
+    expect(cnicField?.querySelector(".field-verified-label")).toBeNull();
+    expect(cnicField).toHaveTextContent("Must match your official document.");
+
+    const dob = screen.getByLabelText("Date of birth");
+    expect(dob).toHaveValue("01/01/2001");
+    expect(dob).not.toHaveAttribute("readonly");
+    const dobTag = dob.closest(".field")?.querySelector(".field-verified-label");
+    expect(dobTag?.querySelector(".pill")).toHaveTextContent("Unverified");
+    expect(dob.closest(".field")).toHaveTextContent("Must match your official document.");
+    expect(screen.getByRole("button", { name: "Choose date from calendar" })).toBeInTheDocument();
+    expect(screen.getByText("Name is bound to your Volunteer ID and verified documents.")).toBeInTheDocument();
+  });
+
+  it("shows a verified email as read-only with no resend", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          email: "aisha@example.com",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+        },
+        totalVerifiedHours: 10,
+      }, "2026-01-02T00:00:00Z") as never,
+    );
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    const email = await screen.findByLabelText("Email address");
+    expect(email).toHaveValue("aisha@example.com");
+    expect(email).toHaveAttribute("readonly");
+    expect(screen.getAllByText("Verified").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
   });
 
   it("shows empty emergency contact fields on the details tab before the profile is saved", async () => {
@@ -460,5 +736,69 @@ describe("PortfolioPage", () => {
     expect(screen.getByLabelText("Emergency contact name")).toHaveValue("");
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
     expect(screen.getByLabelText("Full name")).toHaveValue("");
+  });
+
+  it("blocks logging hours for unverified volunteers and shows verification notice with support link", async () => {
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "pending_verification",
+        },
+        totalVerifiedHours: 0,
+        participations: [
+          {
+            id: "part-1",
+            status: "in_progress",
+            organization_id: "org-1",
+            opportunities: { id: "opp-1", name: "Beach Cleanup" },
+          },
+        ],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+
+    const logHoursBtn = await screen.findByRole("button", { name: "Log hours" });
+    expect(logHoursBtn).toBeDisabled();
+    expect(screen.getByText(/profile verification required to log hours/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "support" })).toHaveAttribute(
+      "href",
+      "mailto:support@themohsinproject.org",
+    );
+  });
+
+  it("allows verified volunteers to log hours for a loggable programme", async () => {
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "active",
+        },
+        totalVerifiedHours: 0,
+        participations: [
+          {
+            id: "part-1",
+            status: "in_progress",
+            organization_id: "org-1",
+            opportunities: { id: "opp-1", name: "Beach Cleanup" },
+          },
+        ],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+
+    const logHoursBtn = await screen.findByRole("button", { name: "Log hours" });
+    expect(logHoursBtn).not.toBeDisabled();
+    expect(screen.queryByText(/profile verification required to log hours/i)).not.toBeInTheDocument();
   });
 });

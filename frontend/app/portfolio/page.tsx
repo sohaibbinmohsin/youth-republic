@@ -8,15 +8,27 @@ import { Select } from "@/components/Select";
 import { RegisterForm } from "@/components/RegisterForm";
 import { SensitiveFieldEditor } from "@/components/SensitiveFieldEditor";
 import { ProfileFieldEditor } from "@/components/ProfileFieldEditor";
-import { CITIES, INSTITUTIONS } from "@/lib/formDatasets";
-import { isValidCnic } from "@/lib/cnicUtils";
+import { CITIES, COUNTRIES, INSTITUTIONS, PAKISTAN_PROVINCES } from "@/lib/formDatasets";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
-import { CnicUploadField } from "@/components/CnicUploadField";
+import { GuardianConsentEditor } from "@/components/GuardianConsentEditor";
+import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
+import { PortfolioDateOfBirthField } from "@/components/PortfolioDateOfBirthField";
+import { OFFICIAL_DOCUMENT_HINT } from "@/components/OfficialDocumentHint";
+import { PhotoLightbox, useBodyScrollLock } from "@/components/PhotoLightbox";
+import { isMinor } from "@/lib/ageUtils";
 import { getAttachment, getIdentityDocumentOnFile, getVolunteerPortfolio } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
+import { SUPPORT_MAILTO } from "@/components/UnverifiedProfileNoticeCard";
 import PortfolioLoading from "./loading";
+
+const GENDER_OPTIONS = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
 
 interface VolunteerProfile {
   id: string;
@@ -37,6 +49,9 @@ interface VolunteerProfile {
   identity_rejection_reason?: string | null;
   created_at: string;
   emergency_contact?: { name: string; phone: string } | null;
+  guardian_name?: string | null;
+  guardian_contact?: string | null;
+  guardian_consent_at?: string | null;
   is_unregistered?: boolean;
   profile_picture_url?: string | null;
 }
@@ -241,6 +256,7 @@ function ClaimPhoto({
   accessToken: string;
 }) {
   const [url, setUrl] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -257,7 +273,23 @@ function ClaimPhoto({
   }, [attachmentId, accessToken]);
 
   if (!url) return null;
-  return <img src={url} alt="Photo from this hours claim" className="session__photo" />;
+  return (
+    <>
+      <button
+        type="button"
+        className="session__photo-btn"
+        aria-label="View photo from this hours claim"
+        onClick={() => setLightboxOpen(true)}
+      >
+        <img src={url} alt="Photo from this hours claim" className="session__photo" />
+      </button>
+      <PhotoLightbox
+        src={lightboxOpen ? url : null}
+        alt="Photo from this hours claim"
+        onClose={() => setLightboxOpen(false)}
+      />
+    </>
+  );
 }
 
 /** Shimmer rows shown in a tab body while loadAll() is still running. */
@@ -306,7 +338,11 @@ export default function PortfolioPage() {
   const [identityOnFile, setIdentityOnFile] = useState<{ filename: string | null } | null>(null);
   const identityRequest = useRef(0);
   const [showLogHoursModal, setShowLogHoursModal] = useState(false);
+  useBodyScrollLock(showLogHoursModal);
   const [selectedParticipationForHours, setSelectedParticipationForHours] = useState<string | null>(null);
+  // Bumped on every "go to this details field" click so a second click still
+  // scrolls when the details tab is already open.
+  const [detailsScroll, setDetailsScroll] = useState<{ id: string; nonce: number } | null>(null);
 
   async function loadAll() {
     const supabase = getBrowserSupabaseClient();
@@ -322,7 +358,7 @@ export default function PortfolioPage() {
     try {
       const query = supabase
         .from("volunteers")
-        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, profile_picture_url")
+        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
         .eq("auth_user_id", authUserId);
       const result = typeof (query as any).maybeSingle === "function"
         ? await (query as any).maybeSingle()
@@ -660,8 +696,34 @@ export default function PortfolioPage() {
   }
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "details" || tab === "apps" || tab === "impact") {
+        setActiveTab(tab);
+      }
+    }
     loadAll().finally(() => setSectionsLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== "details" || !detailsScroll) return;
+    const el = document.getElementById(detailsScroll.id);
+    if (!el) return;
+    if (typeof el.scrollIntoView === "function") {
+      try {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+      } catch {
+        // jsdom does not implement scroll options.
+      }
+    }
+    const focusTarget = el.querySelector<HTMLElement>("input:not([type='hidden']), textarea, select");
+    if (!focusTarget) return;
+    try {
+      focusTarget.focus({ preventScroll: true });
+    } catch {
+      focusTarget.focus();
+    }
+  }, [activeTab, detailsScroll]);
 
   if (totalVerifiedHours === null || volunteer === null || !accessToken) {
     return <PortfolioLoading />;
@@ -738,7 +800,17 @@ export default function PortfolioPage() {
           <p style={{ margin: "0 0 .75rem" }}>
             Upload a new identity document and it will be submitted for verification.
           </p>
-          <button type="button" className="btn btn--primary btn--sm" onClick={() => setActiveTab("details")}>
+          <button
+            type="button"
+            className="btn btn--primary btn--sm"
+            onClick={() => {
+              setActiveTab("details");
+              setDetailsScroll((current) => ({
+                id: "portfolio-identity-document",
+                nonce: (current?.nonce ?? 0) + 1,
+              }));
+            }}
+          >
             Upload a new document
           </button>
         </div>
@@ -801,36 +873,73 @@ export default function PortfolioPage() {
       {activeTab === "impact" && (
         <div className="pf-tabpanel">
           {programmes.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "1rem",
-                marginBottom: "1rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <p style={{ margin: 0, fontSize: ".9rem", color: "var(--ink-2)" }}>
-                Every programme you&apos;ve joined, with sessions, hours and status.
-              </p>
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                disabled={loggableProgrammes.length === 0}
-                title={
-                  loggableProgrammes.length === 0
-                    ? "You can log hours once a drive is under way, up to 10 days after it ends."
-                    : undefined
-                }
-                onClick={() => {
-                  setSelectedParticipationForHours(loggableProgrammes[0].participationId);
-                  setShowLogHoursModal(true);
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  marginBottom: "1rem",
+                  flexWrap: "wrap",
                 }}
               >
-                Log hours
-              </button>
-            </div>
+                <p style={{ margin: 0, fontSize: ".9rem", color: "var(--ink-2)" }}>
+                  Every programme you&apos;ve joined, with sessions, hours and status.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  disabled={!isVerified || loggableProgrammes.length === 0}
+                  title={
+                    !isVerified
+                      ? "Verify your profile before logging volunteer hours."
+                      : loggableProgrammes.length === 0
+                      ? "You can log hours once a drive is under way, up to 10 days after it ends."
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (!isVerified || loggableProgrammes.length === 0) return;
+                    setSelectedParticipationForHours(loggableProgrammes[0].participationId);
+                    setShowLogHoursModal(true);
+                  }}
+                >
+                  Log hours
+                </button>
+              </div>
+              {!isVerified && (
+                <div
+                  role="status"
+                  className={`verification-notice-card ${isRejected ? "verification-notice-card--rejected" : ""}`}
+                  style={{ marginBottom: "1rem" }}
+                >
+                  <p style={{ marginBottom: ".4rem" }}>
+                    <strong>Profile verification required to log hours.</strong>{" "}
+                    You can log volunteer hours once your identity has been verified.
+                  </p>
+                  <p className="verification-notice-card__support" style={{ marginTop: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("details")}
+                      style={{
+                        background: "none",
+                        border: 0,
+                        padding: 0,
+                        color: "var(--blue)",
+                        fontWeight: 600,
+                        textDecoration: "underline",
+                        cursor: "pointer",
+                        font: "inherit",
+                      }}
+                    >
+                      Go to Details
+                    </button>{" "}
+                    to check your verification status, or reach out to{" "}
+                    <a href={SUPPORT_MAILTO}>support</a> if you&rsquo;re facing difficulty.
+                  </p>
+                </div>
+              )}
+            </>
           )}
 
           {sectionsLoading ? (
@@ -1008,13 +1117,17 @@ export default function PortfolioPage() {
                                     )}
                                   </div>
                                   {s.note && <div className="session__note">{s.note}</div>}
-                                  {s.photoAttachmentIds.map((attachmentId) => (
-                                    <ClaimPhoto
-                                      key={attachmentId}
-                                      attachmentId={attachmentId}
-                                      accessToken={accessToken}
-                                    />
-                                  ))}
+                                  {s.photoAttachmentIds.length > 0 && (
+                                    <div className="session__photos">
+                                      {s.photoAttachmentIds.map((attachmentId) => (
+                                        <ClaimPhoto
+                                          key={attachmentId}
+                                          attachmentId={attachmentId}
+                                          accessToken={accessToken}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                                 </li>
                               );
                             })}
@@ -1197,62 +1310,50 @@ export default function PortfolioPage() {
 
               <div className="field">
                 <div className="flex items-center justify-between mb-1">
-                  <label className="mb-0">Email address</label>
+                  <label htmlFor="portfolio-email" className="mb-0">Email address</label>
                   <span className="pill pill--pos text-[0.7rem] py-0.5 px-2">Verified</span>
                 </div>
-                <input type="email" readOnly value={volunteer.email} className="bg-gray-50 cursor-not-allowed" />
+                <input id="portfolio-email" type="email" readOnly value={volunteer.email ?? ""} className="bg-gray-50 cursor-not-allowed" />
               </div>
 
-              <SensitiveFieldEditor
-                fieldName="phone"
-                fieldLabel="Phone number"
-                currentValue={volunteer.phone}
-                accessToken={accessToken}
-                required
-                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, phone: String(newValue) } : v))}
-              />
+              <div className="grid-2 portfolio-pair">
+                <SensitiveFieldEditor
+                  fieldName="phone"
+                  fieldLabel="Phone number"
+                  currentValue={volunteer.phone}
+                  accessToken={accessToken}
+                  required
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, phone: String(newValue) } : v))}
+                />
 
-              <div className="field">
-                <label>Identification type</label>
-                <input
-                  type="text"
-                  readOnly
-                  value={
-                    volunteer.id_doc_type === "passport"
-                      ? "Passport"
-                      : volunteer.id_doc_type === "b_form"
-                      ? "B-Form (Child Registration Certificate)"
-                      : "CNIC (National Identity Card)"
-                  }
-                  className="bg-gray-50 cursor-not-allowed"
+                <PortfolioDateOfBirthField
+                  currentValue={volunteer.dob ?? ""}
+                  accessToken={accessToken}
+                  verified={isVerified}
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, dob: newValue } : v))}
                 />
               </div>
 
-              <SensitiveFieldEditor
-                fieldName="id_doc_number"
-                fieldLabel={
-                  volunteer.id_doc_type === "passport"
-                    ? "Passport number"
-                    : volunteer.id_doc_type === "b_form"
-                    ? "B-Form number"
-                    : "CNIC number"
-                }
-                currentValue={volunteer.id_doc_number ?? ""}
+              <ProfileFieldEditor
+                fieldName="gender"
+                fieldLabel="Gender"
+                currentValue={volunteer.gender ?? ""}
                 accessToken={accessToken}
+                options={GENDER_OPTIONS}
                 required
-                validate={(v) =>
-                  volunteer.id_doc_type === "passport" || isValidCnic(v)
-                    ? null
-                    : "Must be a 13-digit number (XXXXX-XXXXXXX-X)."
-                }
-                onUpdated={(newValue) =>
-                  setVolunteer((v) => (v ? { ...v, id_doc_number: String(newValue) } : v))
-                }
+                placeholder="Select gender…"
+                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, gender: String(newValue) } : v))}
               />
 
-              {/* Identity document upload sits with the ID number it verifies. */}
-              <CnicUploadField
+              <PortfolioIdentityFields
+                idDocType={volunteer.id_doc_type}
+                idDocNumber={volunteer.id_doc_number ?? ""}
                 accessToken={accessToken}
+                identityVerified={isVerified}
+                numberHint={isVerified ? undefined : OFFICIAL_DOCUMENT_HINT}
+                onIdNumberUpdated={(newValue) =>
+                  setVolunteer((v) => (v ? { ...v, id_doc_number: newValue } : v))
+                }
                 ownerId={volunteer.id}
                 documentOnFile={identityOnFile}
                 verificationStatus={volunteer.status}
@@ -1271,6 +1372,30 @@ export default function PortfolioPage() {
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, city: String(newValue) } : v))}
               />
 
+              <div className="grid-2 portfolio-pair">
+                <ProfileFieldEditor
+                  fieldName="province"
+                  fieldLabel="Province"
+                  currentValue={volunteer.province ?? ""}
+                  accessToken={accessToken}
+                  dataset={PAKISTAN_PROVINCES}
+                  required
+                  placeholder="e.g. Punjab"
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, province: String(newValue) } : v))}
+                />
+
+                <ProfileFieldEditor
+                  fieldName="country"
+                  fieldLabel="Country"
+                  currentValue={volunteer.country ?? ""}
+                  accessToken={accessToken}
+                  dataset={COUNTRIES}
+                  required
+                  placeholder="Pakistan"
+                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, country: String(newValue) } : v))}
+                />
+              </div>
+
               <ProfileFieldEditor
                 fieldName="institution"
                 fieldLabel="Institution / University"
@@ -1282,16 +1407,44 @@ export default function PortfolioPage() {
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, institution: String(newValue) } : v))}
               />
 
-              <div className="field">
-                <label>Degree program</label>
-                <input type="text" readOnly value={volunteer.degree_program ?? "Not specified"} className="bg-gray-50 cursor-not-allowed" />
-              </div>
+              <ProfileFieldEditor
+                fieldName="degree_program"
+                fieldLabel="Degree program"
+                currentValue={volunteer.degree_program ?? ""}
+                accessToken={accessToken}
+                required
+                placeholder="e.g. BSc Computer Science"
+                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, degree_program: String(newValue) } : v))}
+              />
 
               <EmergencyContactEditor
                 currentValue={volunteer.emergency_contact ?? null}
                 accessToken={accessToken}
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, emergency_contact: newValue } : v))}
               />
+
+              {volunteer.dob && isMinor(volunteer.dob) && (
+                <GuardianConsentEditor
+                  currentValue={{
+                    guardianName: volunteer.guardian_name ?? "",
+                    guardianContact: volunteer.guardian_contact ?? "",
+                    guardianConsent: Boolean(volunteer.guardian_consent_at),
+                  }}
+                  accessToken={accessToken}
+                  onUpdated={(next) =>
+                    setVolunteer((v) =>
+                      v
+                        ? {
+                            ...v,
+                            guardian_name: next.guardianName,
+                            guardian_contact: next.guardianContact,
+                            guardian_consent_at: v.guardian_consent_at ?? new Date().toISOString(),
+                          }
+                        : v,
+                    )
+                  }
+                />
+              )}
             </div>
           )}
         </div>
@@ -1313,13 +1466,18 @@ export default function PortfolioPage() {
               </button>
             </div>
             <div className="modal__body">
-              {loggableProgrammes.length === 0 ? (
+              {!isVerified ? (
+                <p className="text-sm text-[var(--ink-2)]">
+                  Your profile must be verified before you can log volunteer hours. Check your verification status on the Details tab, or contact{" "}
+                  <a href={SUPPORT_MAILTO} style={{ color: "var(--blue)", textDecoration: "underline" }}>support</a>.
+                </p>
+              ) : loggableProgrammes.length === 0 ? (
                 <p className="text-sm text-[var(--ink-2)]">
                   None of your drives are open for logging hours right now. You can log hours once a drive
                   is under way, and for up to 10 days after it ends.
                 </p>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-4 log-hours__modal-content">
                   <div className="field">
                     <label htmlFor="log-hours-drive">Programme</label>
                     <Select
