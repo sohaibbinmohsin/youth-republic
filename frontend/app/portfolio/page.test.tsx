@@ -3,11 +3,14 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import PortfolioPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
+import * as edgeFunctions from "@/lib/edgeFunctions";
 import { getIdentityDocumentOnFile, updateProfileField, updateSensitiveField } from "@/lib/edgeFunctions";
 
 vi.mock("@/lib/supabase/browserClient");
 vi.mock("@/lib/edgeFunctions", () => ({
   getIdentityDocumentOnFile: vi.fn().mockResolvedValue({ onFile: false, filename: null }),
+  getVolunteerPortfolio: vi.fn().mockResolvedValue({ programmes: [] }),
+  getAttachment: vi.fn(),
   updateProfileField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
   updateSensitiveField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
 }));
@@ -130,6 +133,9 @@ function mockSupabase(f: Fixtures, emailConfirmedAt: string | null = null) {
 describe("PortfolioPage", () => {
   beforeEach(() => {
     vi.mocked(getBrowserSupabaseClient).mockReset();
+    vi.mocked(edgeFunctions.getVolunteerPortfolio).mockReset();
+    vi.mocked(edgeFunctions.getVolunteerPortfolio).mockResolvedValue({ programmes: [] } as never);
+    vi.mocked(edgeFunctions.getAttachment).mockReset();
     vi.mocked(getIdentityDocumentOnFile).mockReset();
     vi.mocked(getIdentityDocumentOnFile).mockResolvedValue({ onFile: false, filename: null });
   });
@@ -439,6 +445,40 @@ describe("PortfolioPage", () => {
     await waitFor(() => expect(screen.getByText("Beach Cleanup")).toBeInTheDocument());
     expect(screen.getByText(/Youth Republic/)).toBeInTheDocument();
     expect(screen.getByText(/Rizq/)).toBeInTheDocument();
+  });
+
+  it("shows the saved claim photo as a clickable square thumbnail that opens a lightbox", async () => {
+    const user = userEvent.setup();
+    vi.mocked(edgeFunctions.getVolunteerPortfolio).mockResolvedValue({
+      programmes: [{ sessions: [{ id: "ah-1", photoAttachmentIds: ["ph-1"] }] }],
+    } as never);
+    vi.mocked(edgeFunctions.getAttachment).mockResolvedValue({ url: "https://signed.example/shift.jpg" });
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: { id: "vol-1", full_name: "Aisha Khan", city: "Lahore", institution: "LUMS", created_at: "2026-01-15T00:00:00Z" },
+        totalVerifiedHours: 5,
+        activityHours: [
+          {
+            id: "ah-1", role: "Volunteer", activity_date: "2026-02-01",
+            hours_submitted: 5, hours_verified: null, verification_status: "pending",
+            organization_id: "org-1", opportunities: { name: "Beach Cleanup", type: "environment" },
+            organizations: { name: "Youth Republic" },
+          },
+        ],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /1 session/i }));
+
+    const img = await screen.findByRole("img", { name: "Photo from this hours claim" });
+    expect(img).toHaveAttribute("src", "https://signed.example/shift.jpg");
+    expect(edgeFunctions.getAttachment).toHaveBeenCalledWith({ attachmentId: "ph-1" }, "t");
+
+    await user.click(screen.getByRole("button", { name: "View photo from this hours claim" }));
+    expect(screen.getByRole("dialog", { name: "Photo from this hours claim" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Close photo preview" }));
+    expect(screen.queryByRole("dialog", { name: "Photo from this hours claim" })).not.toBeInTheDocument();
   });
 
   it("renders Portfolio details tab with editable profile fields including gender, province, and country", async () => {

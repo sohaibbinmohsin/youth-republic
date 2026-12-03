@@ -14,8 +14,9 @@ import { GuardianConsentEditor } from "@/components/GuardianConsentEditor";
 import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
 import { PortfolioDateOfBirthField } from "@/components/PortfolioDateOfBirthField";
 import { OFFICIAL_DOCUMENT_HINT } from "@/components/OfficialDocumentHint";
+import { PhotoLightbox, useBodyScrollLock } from "@/components/PhotoLightbox";
 import { isMinor } from "@/lib/ageUtils";
-import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
+import { getAttachment, getIdentityDocumentOnFile, getVolunteerPortfolio } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
@@ -76,6 +77,7 @@ interface ActivitySession {
   verified: boolean;
   status: string;
   note: string | null;
+  photoAttachmentIds: string[];
 }
 
 interface ProgrammeItem {
@@ -246,6 +248,50 @@ function formatYrCode(rawCode?: string | null, userId?: string | null): string {
   return `YR-${cleanId || "VOL01"}`;
 }
 
+function ClaimPhoto({
+  attachmentId,
+  accessToken,
+}: {
+  attachmentId: string;
+  accessToken: string;
+}) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAttachment({ attachmentId }, accessToken)
+      .then((result) => {
+        if (!cancelled) setUrl(result.url);
+      })
+      .catch(() => {
+        if (!cancelled) setUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [attachmentId, accessToken]);
+
+  if (!url) return null;
+  return (
+    <>
+      <button
+        type="button"
+        className="session__photo-btn"
+        aria-label="View photo from this hours claim"
+        onClick={() => setLightboxOpen(true)}
+      >
+        <img src={url} alt="Photo from this hours claim" className="session__photo" />
+      </button>
+      <PhotoLightbox
+        src={lightboxOpen ? url : null}
+        alt="Photo from this hours claim"
+        onClose={() => setLightboxOpen(false)}
+      />
+    </>
+  );
+}
+
 /** Shimmer rows shown in a tab body while loadAll() is still running. */
 function TabSectionSkeleton({ rows = 2 }: { rows?: number }) {
   return (
@@ -292,6 +338,7 @@ export default function PortfolioPage() {
   const [identityOnFile, setIdentityOnFile] = useState<{ filename: string | null } | null>(null);
   const identityRequest = useRef(0);
   const [showLogHoursModal, setShowLogHoursModal] = useState(false);
+  useBodyScrollLock(showLogHoursModal);
   const [selectedParticipationForHours, setSelectedParticipationForHours] = useState<string | null>(null);
   // Bumped on every "go to this details field" click so a second click still
   // scrolls when the details tab is already open.
@@ -529,6 +576,20 @@ export default function PortfolioPage() {
         hourRows = [];
       }
 
+      const photosByHour = new Map<string, string[]>();
+      try {
+        const portfolio = await getVolunteerPortfolio(sessionData.session.access_token);
+        for (const programme of portfolio.programmes ?? []) {
+          for (const session of programme.sessions ?? []) {
+            if (session.photoAttachmentIds?.length) {
+              photosByHour.set(session.id, session.photoAttachmentIds);
+            }
+          }
+        }
+      } catch {
+        // The hours list still renders when the photo lookup fails.
+      }
+
       const programmeMap = new Map<string, ProgrammeItem>();
 
       partRows.forEach((p: any) => {
@@ -599,6 +660,7 @@ export default function PortfolioPage() {
           verified: isVer,
           status: h.verification_status,
           note: h.note ?? null,
+          photoAttachmentIds: photosByHour.get(h.id) ?? [],
         });
         prg.hoursTotal += Number(h.hours_submitted || 0);
         if (isVer) prg.hoursVerified += Number(h.hours_verified || 0);
@@ -1055,6 +1117,17 @@ export default function PortfolioPage() {
                                     )}
                                   </div>
                                   {s.note && <div className="session__note">{s.note}</div>}
+                                  {s.photoAttachmentIds.length > 0 && (
+                                    <div className="session__photos">
+                                      {s.photoAttachmentIds.map((attachmentId) => (
+                                        <ClaimPhoto
+                                          key={attachmentId}
+                                          attachmentId={attachmentId}
+                                          accessToken={accessToken}
+                                        />
+                                      ))}
+                                    </div>
+                                  )}
                                 </li>
                               );
                             })}
@@ -1404,7 +1477,7 @@ export default function PortfolioPage() {
                   is under way, and for up to 10 days after it ends.
                 </p>
               ) : (
-                <div className="space-y-4">
+                <div className="space-y-4 log-hours__modal-content">
                   <div className="field">
                     <label htmlFor="log-hours-drive">Programme</label>
                     <Select
