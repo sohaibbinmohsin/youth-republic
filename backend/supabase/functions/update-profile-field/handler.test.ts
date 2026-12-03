@@ -42,6 +42,25 @@ Deno.test("updateProfileField updates degree_program without writing an audit ro
   assertEquals(changes ?? [], []);
 });
 
+Deno.test("updateProfileField updates gender without writing an audit row and rejects direct province/country edits", async () => {
+  const supabase = testClient();
+  const volunteerId = await makeVolunteer(supabase);
+
+  await updateProfileField(supabase, volunteerId, { fieldName: "gender", newValue: "male" });
+
+  const { data } = await supabase.from("volunteers").select("gender").eq("id", volunteerId).single();
+  assertEquals(data!.gender, "male");
+  const { data: changes } = await supabase.from("profile_field_changes").select("id").eq("volunteer_id", volunteerId);
+  assertEquals(changes ?? [], []);
+
+  await assertRejects(
+    // deno-lint-ignore no-explicit-any
+    () => updateProfileField(supabase, volunteerId, { fieldName: "country" as any, newValue: "United Kingdom" }),
+    Error,
+    "invalid_field",
+  );
+});
+
 Deno.test("updateProfileField updates a numeric field (graduation_year)", async () => {
   const supabase = testClient();
   const volunteerId = await makeVolunteer(supabase);

@@ -825,7 +825,63 @@ select {
   background: var(--bg-2); border: 1px solid var(--line); border-radius: var(--radius-card);
   padding: 1.25rem 1.35rem; font-size: .88rem;
 }
-@media (min-width: 880px) { .pane__aside { position: sticky; top: 88px; } }
+.pane__aside-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+@media (min-width: 880px) {
+  .pane__aside { position: sticky; top: 88px; }
+  .pane__aside-stack { position: sticky; top: 88px; }
+  .pane__aside-stack .pane__aside { position: static; }
+}
+
+.verification-notice-card {
+  background: var(--bg-2);
+  border: 1px solid var(--blue);
+  border-radius: var(--radius-card);
+  padding: 1.1rem 1.25rem;
+  font-size: .85rem;
+  color: var(--ink);
+}
+.verification-notice-card--rejected {
+  border-color: var(--blue);
+}
+.verification-notice-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  margin-bottom: .5rem;
+}
+.verification-notice-card__head h3 {
+  font-family: "Oswald", sans-serif;
+  font-size: .86rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  margin: 0;
+  color: var(--ink);
+}
+.verification-notice-card p {
+  margin: 0 0 .75rem;
+  color: var(--ink-2);
+  line-height: 1.5;
+  font-size: .84rem;
+}
+.verification-notice-card__cta {
+  background: var(--bg);
+}
+.verification-notice-card__support {
+  margin: .65rem 0 0 !important;
+  font-size: .8rem !important;
+  text-align: center;
+}
+.verification-notice-card__support a {
+  color: var(--blue);
+  font-weight: 600;
+  text-decoration: underline;
+}
 
 /* Responsive summary card toggling between desktop aside and mobile form inline */
 .apply-aside-desktop {
@@ -836,7 +892,7 @@ select {
 }
 @media (min-width: 880px) {
   .apply-aside-desktop {
-    display: block;
+    display: flex;
   }
   .apply-summary-mobile {
     display: none !important;
@@ -952,7 +1008,11 @@ button.pill:disabled { cursor: not-allowed; opacity: .6; }
 .field { margin-bottom: 1rem; }
 .field label { display: block; font-size: .85rem; font-weight: 500; margin-bottom: .35rem; }
 /* Same required asterisk the apply form prints in the label. Painted here so the accessible name stays the field name. */
-.profile-details-form .field:has(:is(input, select)[required]:not([readonly])) > label::after {
+.profile-details-form .field:has(:is(input, select)[required]:not([readonly])) > label::after,
+.guardian-card .field:has(:is(input, select)[required]:not([readonly])) > label::after {
+  content: " *";
+}
+.guardian-card .checkline:has(input[required]) > span::after {
   content: " *";
 }
 .field input, .field select, .field textarea {
@@ -1754,7 +1814,8 @@ input.input-readonly,
 .field-row > input,
 .field-row > .field-inputs,
 .field-row > .autocomplete-wrap,
-.field-row > .dob-input-wrap {
+.field-row > .dob-input-wrap,
+.field-row > .custom-select-wrap {
   flex: 1;
   min-width: 0;
 }
@@ -1814,6 +1875,26 @@ input.input-readonly,
     align-items: center;
     justify-content: center;
   }
+}
+
+/* Card-level actions (e.g. Guardian card): keep rectangular text buttons under
+   the card on desktop, matching mobile mode instead of circular icon buttons. */
+.field-actions.field-actions--card {
+  margin-top: .75rem;
+  justify-content: flex-end;
+}
+@media (min-width: 561px) {
+  .field-actions.field-actions--card .field-save.btn,
+  .field-actions.field-actions--card .field-revert.btn {
+    width: auto;
+    height: auto;
+    min-width: 5.5rem;
+    padding: .5rem .8rem;
+    border-radius: var(--radius-btn);
+    align-self: stretch;
+  }
+  .field-actions.field-actions--card .field-save__label { display: inline; }
+  .field-actions.field-actions--card .field-save__icon { display: none; }
 }
 
 .pcards { display: flex; flex-direction: column; gap: .85rem; }

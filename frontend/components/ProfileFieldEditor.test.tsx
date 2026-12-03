@@ -79,4 +79,38 @@ describe("ProfileFieldEditor — dataset + required + strict", () => {
     expect(screen.getByText("Please select a valid city from the list.")).toBeInTheDocument();
     expect(edgeFunctions.updateProfileField).not.toHaveBeenCalled();
   });
+
+  it("renders CustomSelect when given options and saves the chosen option", async () => {
+    vi.mocked(edgeFunctions.updateProfileField).mockResolvedValue({ volunteerId: "vol-1" });
+    const onUpdated = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ProfileFieldEditor
+        fieldName="gender"
+        fieldLabel="Gender"
+        currentValue="female"
+        accessToken="t"
+        options={[
+          { value: "female", label: "Female" },
+          { value: "male", label: "Male" },
+        ]}
+        required
+        onUpdated={onUpdated}
+      />,
+    );
+
+    const trigger = screen.getByRole("combobox", { name: "Gender" });
+    expect(trigger).toHaveTextContent("Female");
+    await user.click(trigger);
+    await user.click(screen.getByRole("option", { name: "Male" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.updateProfileField).toHaveBeenCalledWith(
+        { fieldName: "gender", newValue: "male" },
+        "t",
+      );
+      expect(onUpdated).toHaveBeenCalledWith("male", { volunteerId: "vol-1" });
+    });
+  });
 });

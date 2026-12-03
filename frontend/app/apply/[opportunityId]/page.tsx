@@ -16,6 +16,8 @@ import { computeOpportunityStatus } from "@/lib/opportunityStatus";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import ApplyLoading from "./loading";
 import { isEmailVerified } from "@/lib/emailVerification";
+import { isMinor } from "@/lib/ageUtils";
+import { UnverifiedProfileNoticeCard } from "@/components/UnverifiedProfileNoticeCard";
 
 export default function ApplyPage({ params }: { params: Promise<{ opportunityId: string }> }) {
   const { opportunityId } = use(params);
@@ -74,6 +76,11 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             ? v.emergency_contact as { name?: string; phone?: string }
             : null;
 
+          const hasMinorConsent =
+            !v.dob ||
+            !isMinor(v.dob) ||
+            Boolean(v.guardian_name?.trim() && v.guardian_contact?.trim() && v.guardian_consent_at);
+
           const isComplete = Boolean(
             v.full_name?.trim() &&
             v.email?.trim() &&
@@ -85,7 +92,8 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             v.country?.trim() &&
             v.institution?.trim() &&
             v.degree_program?.trim() &&
-            v.id_doc_number?.trim()
+            v.id_doc_number?.trim() &&
+            hasMinorConsent
           );
 
           loadedProfile = {
@@ -334,6 +342,12 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             by <span id="applyOppOrg">{org.name}</span>.
           </p>
 
+          {isOpen && volunteerProfile && volunteerProfile.status !== "active" && (
+            <div className="apply-summary-mobile" style={{ marginBottom: "1.25rem" }}>
+              <UnverifiedProfileNoticeCard status={volunteerProfile.status} />
+            </div>
+          )}
+
           {isOpen ? (
             <ApplyForm
               ref={applyFormRef}
@@ -402,10 +416,15 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
           )}
         </div>
 
-        {/* Right Column: Aside Summary Card (desktop only when apply form is active) */}
-        <aside className={`pane__aside ${isOpen ? "apply-aside-desktop" : ""}`} id="applyAside">
-          {summaryContent}
-        </aside>
+        {/* Right Column: Aside Summary Card + Unverified Notice (desktop only when apply form is active) */}
+        <div className={`pane__aside-stack ${isOpen ? "apply-aside-desktop" : ""}`}>
+          <aside className="pane__aside" id="applyAside">
+            {summaryContent}
+          </aside>
+          {isOpen && volunteerProfile && volunteerProfile.status !== "active" && (
+            <UnverifiedProfileNoticeCard status={volunteerProfile.status} />
+          )}
+        </div>
       </div>
 
       {/* Confirmation Modal when navigating back with unsaved edits */}

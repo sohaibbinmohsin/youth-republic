@@ -17,14 +17,24 @@ import {
   isCanonicalCity,
 } from "@/lib/formDatasets";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
+import { GuardianConsentEditor } from "@/components/GuardianConsentEditor";
 import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
 import { PortfolioDateOfBirthField } from "@/components/PortfolioDateOfBirthField";
 import { OFFICIAL_DOCUMENT_HINT } from "@/components/OfficialDocumentHint";
+import { isMinor } from "@/lib/ageUtils";
 import { getIdentityDocumentOnFile } from "@/lib/edgeFunctions";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
+import { SUPPORT_MAILTO } from "@/components/UnverifiedProfileNoticeCard";
 import PortfolioLoading from "./loading";
+
+const GENDER_OPTIONS = [
+  { value: "female", label: "Female" },
+  { value: "male", label: "Male" },
+  { value: "other", label: "Other" },
+  { value: "prefer_not_to_say", label: "Prefer not to say" },
+];
 
 interface VolunteerProfile {
   id: string;
@@ -46,6 +56,9 @@ interface VolunteerProfile {
   identity_rejection_reason?: string | null;
   created_at: string;
   emergency_contact?: { name: string; phone: string } | null;
+  guardian_name?: string | null;
+  guardian_contact?: string | null;
+  guardian_consent_at?: string | null;
   is_unregistered?: boolean;
   profile_picture_url?: string | null;
 }
@@ -306,7 +319,7 @@ export default function PortfolioPage() {
     try {
       const query = supabase
         .from("volunteers")
-        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, institution_branch, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, profile_picture_url")
+        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, institution_branch, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
         .eq("auth_user_id", authUserId);
       const result = typeof (query as any).maybeSingle === "function"
         ? await (query as any).maybeSingle()
@@ -629,6 +642,12 @@ export default function PortfolioPage() {
   }
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "details" || tab === "apps" || tab === "impact") {
+        setActiveTab(tab);
+      }
+    }
     loadAll().finally(() => setSectionsLoading(false));
   }, []);
 
@@ -800,36 +819,73 @@ export default function PortfolioPage() {
       {activeTab === "impact" && (
         <div className="pf-tabpanel">
           {programmes.length > 0 && (
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "space-between",
-                gap: "1rem",
-                marginBottom: "1rem",
-                flexWrap: "wrap",
-              }}
-            >
-              <p style={{ margin: 0, fontSize: ".9rem", color: "var(--ink-2)" }}>
-                Every programme you&apos;ve joined, with sessions, hours and status.
-              </p>
-              <button
-                type="button"
-                className="btn btn--primary btn--sm"
-                disabled={loggableProgrammes.length === 0}
-                title={
-                  loggableProgrammes.length === 0
-                    ? "You can log hours once a drive is under way, up to 10 days after it ends."
-                    : undefined
-                }
-                onClick={() => {
-                  setSelectedParticipationForHours(loggableProgrammes[0].participationId);
-                  setShowLogHoursModal(true);
+            <>
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "1rem",
+                  marginBottom: "1rem",
+                  flexWrap: "wrap",
                 }}
               >
-                Log hours
-              </button>
-            </div>
+                <p style={{ margin: 0, fontSize: ".9rem", color: "var(--ink-2)" }}>
+                  Every programme you&apos;ve joined, with sessions, hours and status.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn--primary btn--sm"
+                  disabled={!isVerified || loggableProgrammes.length === 0}
+                  title={
+                    !isVerified
+                      ? "Verify your profile before logging volunteer hours."
+                      : loggableProgrammes.length === 0
+                      ? "You can log hours once a drive is under way, up to 10 days after it ends."
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (!isVerified || loggableProgrammes.length === 0) return;
+                    setSelectedParticipationForHours(loggableProgrammes[0].participationId);
+                    setShowLogHoursModal(true);
+                  }}
+                >
+                  Log hours
+                </button>
+              </div>
+              {!isVerified && (
+                <div
+                  role="status"
+                  className={`verification-notice-card ${isRejected ? "verification-notice-card--rejected" : ""}`}
+                  style={{ marginBottom: "1rem" }}
+                >
+                  <p style={{ marginBottom: ".4rem" }}>
+                    <strong>Profile verification required to log hours.</strong>{" "}
+                    You can log volunteer hours once your identity has been verified.
+                  </p>
+                  <p className="verification-notice-card__support" style={{ marginTop: 0 }}>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("details")}
+                      style={{
+                        background: "none",
+                        border: 0,
+                        padding: 0,
+                        color: "var(--blue)",
+                        fontWeight: 600,
+                        textDecoration: "underline",
+                        cursor: "pointer",
+                        font: "inherit",
+                      }}
+                    >
+                      Go to Details
+                    </button>{" "}
+                    to check your verification status, or reach out to{" "}
+                    <a href={SUPPORT_MAILTO}>support</a> if you&rsquo;re facing difficulty.
+                  </p>
+                </div>
+              )}
+            </>
           )}
 
           {sectionsLoading ? (
@@ -1213,6 +1269,17 @@ export default function PortfolioPage() {
                 />
               </div>
 
+              <ProfileFieldEditor
+                fieldName="gender"
+                fieldLabel="Gender"
+                currentValue={volunteer.gender ?? ""}
+                accessToken={accessToken}
+                options={GENDER_OPTIONS}
+                required
+                placeholder="Select gender…"
+                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, gender: String(newValue) } : v))}
+              />
+
               <PortfolioIdentityFields
                 idDocType={volunteer.id_doc_type}
                 idDocNumber={volunteer.id_doc_number ?? ""}
@@ -1313,6 +1380,29 @@ export default function PortfolioPage() {
                 accessToken={accessToken}
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, emergency_contact: newValue } : v))}
               />
+
+              {volunteer.dob && isMinor(volunteer.dob) && (
+                <GuardianConsentEditor
+                  currentValue={{
+                    guardianName: volunteer.guardian_name ?? "",
+                    guardianContact: volunteer.guardian_contact ?? "",
+                    guardianConsent: Boolean(volunteer.guardian_consent_at),
+                  }}
+                  accessToken={accessToken}
+                  onUpdated={(next) =>
+                    setVolunteer((v) =>
+                      v
+                        ? {
+                            ...v,
+                            guardian_name: next.guardianName,
+                            guardian_contact: next.guardianContact,
+                            guardian_consent_at: v.guardian_consent_at ?? new Date().toISOString(),
+                          }
+                        : v,
+                    )
+                  }
+                />
+              )}
             </div>
           )}
         </div>
@@ -1334,7 +1424,12 @@ export default function PortfolioPage() {
               </button>
             </div>
             <div className="modal__body">
-              {loggableProgrammes.length === 0 ? (
+              {!isVerified ? (
+                <p className="text-sm text-[var(--ink-2)]">
+                  Your profile must be verified before you can log volunteer hours. Check your verification status on the Details tab, or contact{" "}
+                  <a href={SUPPORT_MAILTO} style={{ color: "var(--blue)", textDecoration: "underline" }}>support</a>.
+                </p>
+              ) : loggableProgrammes.length === 0 ? (
                 <p className="text-sm text-[var(--ink-2)]">
                   None of your drives are open for logging hours right now. You can log hours once a drive
                   is under way, and for up to 10 days after it ends.

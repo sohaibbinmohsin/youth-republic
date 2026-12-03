@@ -51,6 +51,7 @@ async function makeApplication(
     institution: "Test Uni",
     degree_program: "BSCS",
     emergency_contact: { name: "Parent", phone: "0300-0000000", relation: "parent" },
+    status: "active",
     ...volunteerOverrides,
   }).select("id").single();
 
@@ -380,4 +381,42 @@ Deno.test("decideApplication: a chapter-scoped applications:update only decides 
     () => decideApplication(supabase, claims, { applicationId: orgApp, decision: "selected" }, new FakeEmailClient()),
     Error, "forbidden",
   );
+});
+
+Deno.test("decideApplication rejects selecting an unverified volunteer but still allows waitlist and reject", async () => {
+  const supabase = testClient();
+  const orgId = await seedOrg(supabase);
+
+  for (const status of ["pending_verification", "rejected"] as const) {
+    const { applicationId } = await makeApplication(supabase, orgId, { status });
+    const emailClient = new FakeEmailClient();
+
+    await assertRejects(
+      () => decideApplication(supabase, staffClaims(orgId), { applicationId, decision: "selected" }, emailClient),
+      Error,
+      "volunteer_unverified",
+    );
+
+    const { data: unchanged } = await supabase.from("applications").select("status").eq("id", applicationId).single();
+    assertEquals(unchanged!.status, "pending_review");
+    const { data: parts } = await supabase.from("participation").select("id").eq("application_id", applicationId);
+    assertEquals(parts?.length, 0);
+    assertEquals(emailClient.sent.length, 0);
+
+    const waitlisted = await decideApplication(
+      supabase,
+      staffClaims(orgId),
+      { applicationId, decision: "waitlisted" },
+      emailClient,
+    );
+    assertEquals(waitlisted.participationId, null);
+
+    const rejected = await decideApplication(
+      supabase,
+      staffClaims(orgId),
+      { applicationId, decision: "rejected" },
+      emailClient,
+    );
+    assertEquals(rejected.participationId, null);
+  }
 });

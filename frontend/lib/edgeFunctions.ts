@@ -106,7 +106,14 @@ export function submitHours(payload: SubmitHoursPayload, accessToken: string) {
   return callFunction<SubmitHoursResponse>("submit-hours", payload, accessToken);
 }
 
-export type SensitiveFieldName = "dob" | "id_doc_number" | "phone" | "emergency_contact" | "guardian_name" | "guardian_contact";
+export type SensitiveFieldName =
+  | "dob"
+  | "id_doc_number"
+  | "phone"
+  | "emergency_contact"
+  | "guardian_name"
+  | "guardian_contact"
+  | "guardian";
 export interface UpdateSensitiveFieldPayload {
   fieldName: SensitiveFieldName;
   newValue: unknown;
@@ -120,6 +127,7 @@ export function updateSensitiveField(payload: UpdateSensitiveFieldPayload, acces
 
 export interface UpdateProfileFieldPayload {
   fieldName:
+    | "gender"
     | "city"
     | "institution"
     | "institution_branch"

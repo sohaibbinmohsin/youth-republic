@@ -6,7 +6,10 @@ function testClient() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 }
 
-async function makeParticipation(supabase: ReturnType<typeof testClient>) {
+async function makeParticipation(
+  supabase: ReturnType<typeof testClient>,
+  opts: { volunteerStatus?: "pending_verification" | "active" | "rejected" | "inactive" } = {},
+) {
   const orgId = await seedOrg(supabase);
   const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
     email: `auth-${crypto.randomUUID()}@example.com`,
@@ -26,6 +29,7 @@ async function makeParticipation(supabase: ReturnType<typeof testClient>) {
     country: "Pakistan",
     institution: "Test Uni",
     degree_program: "BSCS",
+    status: opts.volunteerStatus ?? "active",
   }).select("id").single();
   const { data: opportunity } = await supabase.from("opportunities").insert({
     organization_id: orgId, name: "Hours Test Opp", type: "event",
@@ -323,4 +327,35 @@ Deno.test("submitHours rejects a future activity date or one before the drive st
     Error,
     "invalid_input",
   );
+});
+
+Deno.test("submitHours rejects hours from unverified volunteers", async () => {
+  const supabase = testClient();
+  for (const volunteerStatus of ["pending_verification", "rejected"] as const) {
+    const { participationId, volunteerId, opportunityId, orgId, authUserId } = await makeParticipation(
+      supabase,
+      { volunteerStatus },
+    );
+
+    await assertRejects(
+      () =>
+        submitHours(supabase, {
+          authUserId,
+          participationId,
+          volunteerId,
+          opportunityId,
+          organizationId: orgId,
+          activityDate: "2026-08-01",
+          hoursSubmitted: 3,
+        }),
+      Error,
+      "volunteer_unverified",
+    );
+
+    const { data: rows } = await supabase
+      .from("activity_hours")
+      .select("id")
+      .eq("participation_id", participationId);
+    assertEquals(rows?.length, 0);
+  }
 });

@@ -9,6 +9,7 @@ import {
 import { FieldSaveButton } from "@/components/FieldSaveButton";
 import { FieldRevertButton } from "@/components/FieldRevertButton";
 import { AutocompleteInput } from "@/components/AutocompleteInput";
+import { CustomSelect, type SelectOption } from "@/components/CustomSelect";
 import type { AutocompleteItem } from "@/lib/formDatasets";
 
 export function ProfileFieldEditor({
@@ -19,6 +20,7 @@ export function ProfileFieldEditor({
   onUpdated,
   dataset,
   strict = false,
+  options,
   required = false,
   placeholder,
   hint,
@@ -32,6 +34,8 @@ export function ProfileFieldEditor({
   dataset?: AutocompleteItem[];
   /** When true (with `dataset`), blocks saving values that are not in the list. */
   strict?: boolean;
+  /** When given, the field renders a CustomSelect dropdown over these options. */
+  options?: SelectOption[];
   /** Block an empty save, matching the registration form's checks. */
   required?: boolean;
   placeholder?: string;
@@ -78,10 +82,25 @@ export function ProfileFieldEditor({
   const dirty = value !== currentValue;
 
   return (
-    <div className={`field${error ? " has-error" : ""}`}>
+    <div className={`field min-w-0${error ? " has-error" : ""}`}>
       <label htmlFor={fieldName}>{fieldLabel}</label>
       <div className="field-row">
-        {dataset ? (
+        {options ? (
+          <CustomSelect
+            id={fieldName}
+            name={fieldName}
+            ariaLabel={fieldLabel}
+            value={value}
+            options={options}
+            onChange={(val) => {
+              setValue(val);
+              if (error) setError(null);
+            }}
+            placeholder={placeholder}
+            required={required}
+            error={Boolean(error)}
+          />
+        ) : dataset ? (
           <AutocompleteInput
             id={fieldName}
             value={value}

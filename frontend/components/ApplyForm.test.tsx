@@ -327,4 +327,37 @@ describe("ApplyForm (dynamic)", () => {
     expect(screen.getByText("Emergency contact phone is required")).toBeInTheDocument();
     expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
   });
+
+  it("allows B-Form, CNIC, and Passport for minors and shows inline guardian errors when missing", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{
+          fullName: "Bilal Ahmed",
+          email: "bilal@example.com",
+          hasPendingDetails: true,
+        }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Date of birth *"), "2015-01-01");
+
+    const docTypeSelect = screen.getByRole("combobox", { name: /Document type/i });
+    await user.click(docTypeSelect);
+    expect(screen.getByRole("option", { name: /B-Form/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /CNIC \(National Identity Card\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Passport/i })).toBeInTheDocument();
+    await user.click(screen.getByRole("option", { name: /CNIC \(National Identity Card\)/i }));
+
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+    expect(await screen.findByText("Guardian name is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian contact is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian consent is required for volunteers under 18")).toBeInTheDocument();
+    expect(screen.queryByText(/must provide a B-Form/i)).not.toBeInTheDocument();
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+  });
 });

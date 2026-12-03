@@ -94,6 +94,23 @@ describe("RegisterForm", () => {
     expect(emailField).toHaveValue("signedup@example.com");
   });
 
+  it("blocks submit for a minor when guardian name, contact, or consent is missing", async () => {
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Date of birth"), "2015-01-01");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+    expect(screen.getByText("Guardian name is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian contact is required")).toBeInTheDocument();
+    expect(screen.getByText("Guardian consent is required for volunteers under 18")).toBeInTheDocument();
+    expect(screen.getByLabelText("Guardian name")).toBeRequired();
+    expect(screen.getByLabelText("Guardian contact")).toBeRequired();
+    expect(screen.getByLabelText("Guardian consent")).toBeRequired();
+  });
+
   it("shows the server error message when registration fails", async () => {
     vi.mocked(edgeFunctions.registerVolunteer).mockRejectedValue(new Error("minor_consent_required"));
     const user = userEvent.setup();
@@ -101,6 +118,9 @@ describe("RegisterForm", () => {
 
     await fillBaseFields(user);
     await user.type(screen.getByLabelText("Date of birth"), "2015-01-01");
+    await user.type(screen.getByLabelText("Guardian name"), "Parent Name");
+    await user.type(screen.getByLabelText("Guardian contact"), "0300-9999999");
+    await user.click(screen.getByLabelText("Guardian consent"));
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     expect(await screen.findByText("minor_consent_required")).toBeInTheDocument();
@@ -244,20 +264,45 @@ describe("RegisterForm", () => {
     });
   });
 
-  it("restricts document type to B-Form for minors and displays minor-specific wording", async () => {
+  it("allows B-Form, CNIC, and Passport for minors and lets them select CNIC or Passport", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v3", volunteerCode: "YR-2026-000003" });
     const user = userEvent.setup();
     render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload={true} />);
 
     await user.type(screen.getByLabelText("Date of birth"), "2015-01-01");
 
-    expect(screen.getByText("B-Form Details & Document")).toBeInTheDocument();
+    expect(screen.getByText("Identity Details & Document")).toBeInTheDocument();
     expect(screen.getByLabelText("B-Form number")).toBeInTheDocument();
     const docTypeSelect = screen.getByRole("combobox", { name: /Document type/i });
     await user.click(docTypeSelect); // open popup
     expect(screen.getByRole("option", { name: /B-Form/i })).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /Passport/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: /CNIC \(National Identity Card\)/i })).not.toBeInTheDocument();
-    await user.click(document.body); // close popup
+    expect(screen.getByRole("option", { name: /CNIC \(National Identity Card\)/i })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Passport/i })).toBeInTheDocument();
+
+    // Select Passport for a minor — should not reset back to B-Form
+    await user.click(screen.getByRole("option", { name: /Passport/i }));
+    const passportInput = screen.getByLabelText("Passport number");
+    expect(passportInput).toBeInTheDocument();
+    await user.type(passportInput, "AB9876543");
+
+    await fillBaseFields(user);
+    await user.type(screen.getByLabelText("Guardian name"), "Parent Name");
+    await user.type(screen.getByLabelText("Guardian contact"), "0300-9999999");
+    await user.click(screen.getByLabelText("Guardian consent"));
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          idDocType: "passport",
+          idDocNumber: "AB9876543",
+          guardianName: "Parent Name",
+          guardianContact: "0300-9999999",
+          guardianConsent: true,
+        }),
+        accessToken,
+      );
+    });
   });
 
   it("restricts document type for adults to CNIC and Passport only (no B-Form)", async () => {

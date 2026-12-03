@@ -24,7 +24,7 @@ export async function handler(req: Request): Promise<Response> {
       ? 403
       : message === "not_found"
       ? 404
-      : message === "bad_attachment"
+      : message === "bad_attachment" || message === "volunteer_unverified"
       ? 422
       : message === "drive_not_started" || message === "drive_logging_closed"
       ? 409

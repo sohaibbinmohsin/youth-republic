@@ -2,6 +2,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { resolvePakistanCity } from "../_shared/pakGeo.ts";
 
 export type ProfileFieldName =
+  | "gender"
   | "city"
   | "institution"
   | "institution_branch"
@@ -30,7 +31,10 @@ export interface UpdateProfileFieldResult {
 // these are safeguarding-relevant, so none of them write to
 // profile_field_changes (whose field_name check constraint doesn't include
 // them, and shouldn't — that log stays scoped to what it was built for).
+// Province and country are intentionally excluded: they are always derived
+// server-side when updating `city` (country is fixed to Pakistan).
 const ALLOWED_FIELDS: readonly ProfileFieldName[] = [
+  "gender",
   "city",
   "institution",
   "institution_branch",
