@@ -472,6 +472,9 @@ verify_jwt = false
 [functions.get-volunteer-detail]
 verify_jwt = false
 
+[functions.index-org-volunteers]
+verify_jwt = false
+
 [functions.list-activity-hours]
 verify_jwt = false
 
