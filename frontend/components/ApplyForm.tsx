@@ -23,6 +23,7 @@ import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
 import { OfficialDocumentHint } from "@/components/OfficialDocumentHint";
 import { INSTITUTIONS, CITIES, PAKISTAN_PROVINCES, COUNTRIES } from "@/lib/formDatasets";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
+import { describeApiError, scrollToFirstFormError } from "@/lib/registrationErrors";
 import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
 
 export interface VolunteerInitialProfile {
@@ -387,6 +388,7 @@ export const ApplyForm = forwardRef<
       if (emailVerified === false) {
         setError(UNVERIFIED_APPLY_MESSAGE);
         setSubmitting(false);
+        scrollToFirstFormError();
         return;
       }
 
@@ -460,6 +462,7 @@ export const ApplyForm = forwardRef<
         setFieldErrors(currentErrors);
         setError("Please fix the highlighted fields.");
         setSubmitting(false);
+        scrollToFirstFormError();
         return;
       }
 
@@ -534,13 +537,27 @@ export const ApplyForm = forwardRef<
       onSuccess();
     } catch (err) {
       if (err instanceof ValidationError) {
-        setFieldErrors(err.fieldErrors);
-        setError("Please fix the highlighted fields.");
+        const code = err.message;
+        const friendly = describeApiError(code);
+        const fe = Object.keys(err.fieldErrors ?? {}).length > 0 ? err.fieldErrors : friendly.fieldErrors;
+        setFieldErrors(fe);
+        setError(
+          Object.keys(err.fieldErrors ?? {}).length > 0
+            ? "Please fix the highlighted fields."
+            : friendly.message,
+        );
       } else if (err instanceof Error && err.message === "email_unverified") {
         setError(UNVERIFIED_APPLY_MESSAGE);
+      } else if (err instanceof Error) {
+        const friendly = describeApiError(err.message);
+        setFieldErrors(friendly.fieldErrors);
+        // Always show the specific reason: the field it maps to may not be
+        // rendered (e.g. profile summary view), so never rely on highlights alone.
+        setError(friendly.message);
       } else {
-        setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+        setError("Something went wrong. Please try again.");
       }
+      scrollToFirstFormError();
     } finally {
       setSubmitting(false);
     }
@@ -653,9 +670,10 @@ export const ApplyForm = forwardRef<
             </div>
           </div>
 
-          <div className="field">
+          <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>
             <label htmlFor="a-email">Email</label>
             <input id="a-email" type="email" value={profileDraft.email} readOnly />
+            {fieldErrors.email && <p className="field__error">{fieldErrors.email}</p>}
           </div>
 
           <div className="grid-2">
@@ -826,11 +844,16 @@ export const ApplyForm = forwardRef<
             </div>
           </div>
 
-          <CnicUploadField
-            accessToken={accessToken}
-            docType={profileDraft.idDocType}
-            onUploaded={(attId) => setProfileField("idDocAttachmentId", attId)}
-          />
+          <div className={fieldErrors.idDocAttachmentId ? "field has-error" : ""}>
+            <CnicUploadField
+              accessToken={accessToken}
+              docType={profileDraft.idDocType}
+              onUploaded={(attId) => setProfileField("idDocAttachmentId", attId)}
+            />
+            {fieldErrors.idDocAttachmentId && (
+              <p className="field__error">{fieldErrors.idDocAttachmentId}</p>
+            )}
+          </div>
 
           {/* Minor Guardian Consent Fields */}
           {isMinorApplicant && (
@@ -887,7 +910,7 @@ export const ApplyForm = forwardRef<
         />
       ))}
 
-      <div style={{ margin: "1rem 0" }}>
+      <div className={fieldErrors.confirmed ? "has-error" : undefined} style={{ margin: "1rem 0" }}>
         <label className="checkline" style={{ cursor: "pointer" }}>
           <input
             type="checkbox"

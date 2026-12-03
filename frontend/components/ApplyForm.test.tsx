@@ -167,7 +167,7 @@ describe("ApplyForm (dynamic)", () => {
     await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
     await user.click(screen.getByRole("button", { name: "Submit application" }));
 
-    expect(await screen.findByText("opportunity_unavailable")).toBeInTheDocument();
+    expect(await screen.findByText("This opportunity is no longer accepting applications.")).toBeInTheDocument();
   });
 
   it("renders a select dropdown question with custom card and updates selected answer", async () => {

@@ -143,25 +143,25 @@ export async function registerVolunteer(
     .single();
 
   if (error) {
-    const msg = error.message || "";
-    if (
-      error.code === "23505" ||
-      msg.includes("volunteers_cnic_number_key") ||
-      msg.includes("id_doc_number")
-    ) {
-      throw new Error("id_doc_already_registered");
-    }
-    if (
-      error.code === "23505" &&
-      (msg.includes("volunteers_phone_key") || msg.includes("phone"))
-    ) {
-      throw new Error("phone_already_registered");
-    }
-    if (
-      error.code === "23505" &&
-      (msg.includes("volunteers_email_key") || msg.includes("email"))
-    ) {
-      throw new Error("email_already_registered");
+    const haystack = `${error.message ?? ""} ${error.details ?? ""}`;
+    if (error.code === "23505") {
+      // Check the most specific constraint first; a generic 23505 must not be
+      // reported as a duplicate ID document.
+      if (haystack.includes("volunteers_phone_key") || haystack.includes("(phone)")) {
+        throw new Error("phone_already_registered");
+      }
+      if (haystack.includes("volunteers_email_key") || haystack.includes("(email)")) {
+        throw new Error("email_already_registered");
+      }
+      if (haystack.includes("auth_user_id")) {
+        throw new Error("volunteer_profile_exists");
+      }
+      if (
+        haystack.includes("volunteers_cnic_number_key") ||
+        haystack.includes("id_doc_number")
+      ) {
+        throw new Error("id_doc_already_registered");
+      }
     }
     throw error;
   }
