@@ -66,15 +66,22 @@ describe("formDatasets - diversified institutions & branches", () => {
     expect(findInstitutionByLabel("Beaconhouse School System")?.category).toBe("school");
     expect(findInstitutionByLabel("Beaconhouse College Programme")?.category).toBe("college");
     expect(findInstitutionByLabel("Lahore University of Management Sciences (LUMS)")?.category).toBe("university");
-    // Merged major universities from previous dataset remain available
+    // Merged major universities from previous dataset & volunteer registrations remain available
     expect(findInstitutionByLabel("University of Engineering and Technology (UET)")?.category).toBe("university");
     expect(findInstitutionByLabel("Aga Khan University (AKU)")?.category).toBe("university");
+    expect(findInstitutionByLabel("Sindh Madressatul Islam University (SMIU)")?.category).toBe("university");
+    expect(findInstitutionByLabel("Jinnah University for Women")?.category).toBe("university");
+    expect(findInstitutionByLabel("Ziauddin University")?.category).toBe("university");
   });
 
   it("exposes branches for multi-branch schools, colleges, and universities", () => {
     const bssBranches = getInstitutionBranches("Beaconhouse School System");
     expect(bssBranches.length).toBeGreaterThanOrEqual(80);
     expect(bssBranches.some((b) => b.label === "Johar Town Boys' Campus")).toBe(true);
+
+    const tcsBranches = getInstitutionBranches("The City School");
+    expect(tcsBranches.some((b) => b.label === "PAF Campus")).toBe(true);
+    expect(tcsBranches.some((b) => b.label === "PAF Campus (A-Level)")).toBe(false);
 
     const lgsBranches = getInstitutionBranches("Lahore Grammar School");
     expect(lgsBranches.some((b) => b.label === "Gulberg Campus (55 Main)")).toBe(true);
