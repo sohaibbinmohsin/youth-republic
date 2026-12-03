@@ -3,12 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import PortfolioPage from "./page";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
-import { getIdentityDocumentOnFile, updateProfileField } from "@/lib/edgeFunctions";
+import { getIdentityDocumentOnFile, updateProfileField, updateSensitiveField } from "@/lib/edgeFunctions";
 
 vi.mock("@/lib/supabase/browserClient");
 vi.mock("@/lib/edgeFunctions", () => ({
   getIdentityDocumentOnFile: vi.fn().mockResolvedValue({ onFile: false, filename: null }),
   updateProfileField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
+  updateSensitiveField: vi.fn().mockResolvedValue({ volunteerId: "vol-1" }),
 }));
 
 interface Fixtures {
@@ -16,6 +17,9 @@ interface Fixtures {
     id: string;
     full_name: string;
     city: string;
+    province?: string | null;
+    country?: string | null;
+    gender?: string | null;
     institution?: string | null;
     created_at: string;
     profile_picture_url?: string | null;
@@ -29,6 +33,9 @@ interface Fixtures {
     id_doc_number?: string | null;
     degree_program?: string | null;
     emergency_contact?: { name: string; phone: string } | null;
+    guardian_name?: string | null;
+    guardian_contact?: string | null;
+    guardian_consent_at?: string | null;
   } | null;
   totalVerifiedHours: number;
   chapterLink?: { chapters: { name: string } } | null;
@@ -434,14 +441,17 @@ describe("PortfolioPage", () => {
     expect(screen.getByText(/Rizq/)).toBeInTheDocument();
   });
 
-  it("renders Portfolio details tab with editable profile fields", async () => {
+  it("renders Portfolio details tab with editable profile fields including gender, province, and country", async () => {
     const user = userEvent.setup();
     vi.mocked(getBrowserSupabaseClient).mockReturnValue(
       mockSupabase({
         volunteer: {
           id: "vol-1",
           full_name: "Aisha Khan",
+          gender: "female",
           city: "Lahore",
+          province: "Punjab",
+          country: "Pakistan",
           institution: "LUMS",
           degree_program: "BSc Computer Science",
           phone: "0300-1111111",
@@ -463,7 +473,10 @@ describe("PortfolioPage", () => {
     const contactRow = phone.closest(".portfolio-pair");
     expect(contactRow).toHaveClass("grid-2");
     expect(contactRow).toContainElement(dob);
-    expect(screen.getByLabelText("City")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Gender" })).toHaveTextContent("Female");
+    expect(screen.getByLabelText("City")).toHaveValue("Lahore");
+    expect(screen.getByLabelText("Province")).toHaveValue("Punjab");
+    expect(screen.getByLabelText("Country")).toHaveValue("Pakistan");
     expect(screen.getByLabelText("Institution / University")).toBeInTheDocument();
     const degree = screen.getByLabelText("Degree program");
     expect(degree).toHaveValue("BSc Computer Science");
@@ -481,11 +494,73 @@ describe("PortfolioPage", () => {
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
     expect(screen.getByLabelText("Email address")).toHaveAttribute("readonly");
     expect(screen.queryByRole("button", { name: "Resend verification email" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Guardian name")).not.toBeInTheDocument();
 
     const identityRow = screen.getByLabelText("Identification type").closest(".identity-pair");
     expect(identityRow).toHaveClass("grid-2");
     expect(identityRow).toContainElement(screen.getByLabelText("CNIC number"));
     expect(screen.getByLabelText(/identity document/i)).toBeInTheDocument();
+  });
+
+  it("shows the editable guardian card with card-level actions under the card for minor volunteers", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-minor",
+          full_name: "Ali Raza",
+          email: "ali@example.com",
+          phone: "0300-2222222",
+          dob: "2014-05-10",
+          gender: "male",
+          city: "Lahore",
+          province: "Punjab",
+          country: "Pakistan",
+          institution: "Beaconhouse",
+          degree_program: "O-Levels",
+          id_doc_type: "b_form",
+          id_doc_number: "35202-1234567-1",
+          guardian_name: "Raza Ahmed",
+          guardian_contact: "0321-1234567",
+          guardian_consent_at: "2026-01-15T00:00:00Z",
+          created_at: "2026-01-15T00:00:00Z",
+        },
+        totalVerifiedHours: 0,
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+    await user.click(await screen.findByRole("button", { name: /details/i }));
+
+    expect(await screen.findByText("Guardian Information & Consent")).toBeInTheDocument();
+    const guardianName = screen.getByLabelText("Guardian name");
+    expect(guardianName).toHaveValue("Raza Ahmed");
+    expect(screen.getByLabelText("Guardian contact")).toHaveValue("0321-1234567");
+    expect(screen.getByLabelText("Guardian consent")).toBeChecked();
+
+    await user.clear(guardianName);
+    await user.type(guardianName, "Ahmed Raza");
+
+    const cardActions = document.querySelector(".field-actions.field-actions--card");
+    const guardianCard = document.querySelector(".guardian-card");
+    expect(cardActions).not.toBeNull();
+    expect(guardianCard).not.toBeNull();
+    expect(guardianCard!.contains(cardActions)).toBe(false);
+
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => {
+      expect(updateSensitiveField).toHaveBeenCalledWith(
+        {
+          fieldName: "guardian",
+          newValue: {
+            guardianName: "Ahmed Raza",
+            guardianContact: "0321-1234567",
+            guardianConsent: true,
+          },
+        },
+        "t",
+      );
+    });
   });
 
   it("hides the identity upload once the document is verified and tags the CNIC field", async () => {

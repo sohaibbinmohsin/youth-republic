@@ -42,6 +42,22 @@ Deno.test("updateProfileField updates degree_program without writing an audit ro
   assertEquals(changes ?? [], []);
 });
 
+Deno.test("updateProfileField updates gender, province, and country without writing an audit row", async () => {
+  const supabase = testClient();
+  const volunteerId = await makeVolunteer(supabase);
+
+  await updateProfileField(supabase, volunteerId, { fieldName: "gender", newValue: "male" });
+  await updateProfileField(supabase, volunteerId, { fieldName: "province", newValue: "Sindh" });
+  await updateProfileField(supabase, volunteerId, { fieldName: "country", newValue: "United Kingdom" });
+
+  const { data } = await supabase.from("volunteers").select("gender, province, country").eq("id", volunteerId).single();
+  assertEquals(data!.gender, "male");
+  assertEquals(data!.province, "Sindh");
+  assertEquals(data!.country, "United Kingdom");
+  const { data: changes } = await supabase.from("profile_field_changes").select("id").eq("volunteer_id", volunteerId);
+  assertEquals(changes ?? [], []);
+});
+
 Deno.test("updateProfileField updates a numeric field (graduation_year)", async () => {
   const supabase = testClient();
   const volunteerId = await makeVolunteer(supabase);

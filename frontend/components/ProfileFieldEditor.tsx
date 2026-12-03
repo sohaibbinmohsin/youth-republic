@@ -5,6 +5,7 @@ import { updateProfileField, type UpdateProfileFieldPayload } from "@/lib/edgeFu
 import { FieldSaveButton } from "@/components/FieldSaveButton";
 import { FieldRevertButton } from "@/components/FieldRevertButton";
 import { AutocompleteInput } from "@/components/AutocompleteInput";
+import { CustomSelect, type SelectOption } from "@/components/CustomSelect";
 import type { AutocompleteItem } from "@/lib/formDatasets";
 
 export function ProfileFieldEditor({
@@ -14,6 +15,7 @@ export function ProfileFieldEditor({
   accessToken,
   onUpdated,
   dataset,
+  options,
   required = false,
   placeholder,
 }: {
@@ -24,6 +26,8 @@ export function ProfileFieldEditor({
   onUpdated: (newValue: string) => void;
   /** When given, the field is a typeahead over this list (same as registration). */
   dataset?: AutocompleteItem[];
+  /** When given, the field renders a CustomSelect dropdown over these options. */
+  options?: SelectOption[];
   /** Block an empty save, matching the registration form's checks. */
   required?: boolean;
   placeholder?: string;
@@ -56,10 +60,22 @@ export function ProfileFieldEditor({
   const dirty = value !== currentValue;
 
   return (
-    <div className={`field${error ? " has-error" : ""}`}>
+    <div className={`field min-w-0${error ? " has-error" : ""}`}>
       <label htmlFor={fieldName}>{fieldLabel}</label>
       <div className="field-row">
-        {dataset ? (
+        {options ? (
+          <CustomSelect
+            id={fieldName}
+            name={fieldName}
+            ariaLabel={fieldLabel}
+            value={value}
+            options={options}
+            onChange={setValue}
+            placeholder={placeholder}
+            required={required}
+            error={Boolean(error)}
+          />
+        ) : dataset ? (
           <AutocompleteInput
             id={fieldName}
             value={value}
@@ -69,7 +85,12 @@ export function ProfileFieldEditor({
             required={required}
           />
         ) : (
-          <input id={fieldName} value={value} onChange={(e) => setValue(e.target.value)} />
+          <input
+            id={fieldName}
+            value={value}
+            placeholder={placeholder}
+            onChange={(e) => setValue(e.target.value)}
+          />
         )}
         {(dirty || saving || saved) && (
           <div className="field-actions">

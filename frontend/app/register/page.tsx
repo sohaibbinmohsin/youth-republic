@@ -609,7 +609,7 @@ function RegisterContent() {
 
                 <h3>Why we ask for an ID document</h3>
                 <p>
-                  Confirming your identity ensures your verified volunteer hours mean something to universities and employers. Volunteers under 18 provide a <strong>B-Form</strong>, while adults can provide a <strong>CNIC</strong> or <strong>Passport</strong>.
+                  Confirming your identity ensures your verified volunteer hours mean something to universities and employers. Volunteers under 18 can provide a <strong>B-Form</strong>, <strong>CNIC</strong>, or <strong>Passport</strong>, while adults can provide a <strong>CNIC</strong> or <strong>Passport</strong>.
                 </p>
 
                 <h3>Need help?</h3>
