@@ -837,16 +837,15 @@ select {
 }
 
 .verification-notice-card {
-  background: var(--st-pend-bg, #FEF9E7);
-  border: 1px solid #E8D5A3;
+  background: var(--bg-2);
+  border: 1px solid var(--blue);
   border-radius: var(--radius-card);
   padding: 1.1rem 1.25rem;
   font-size: .85rem;
   color: var(--ink);
 }
 .verification-notice-card--rejected {
-  background: var(--st-neg-bg, #FEF2F2);
-  border-color: #F3C6C6;
+  border-color: var(--blue);
 }
 .verification-notice-card__head {
   display: flex;
@@ -876,6 +875,7 @@ select {
 .verification-notice-card__support {
   margin: .65rem 0 0 !important;
   font-size: .8rem !important;
+  text-align: center;
 }
 .verification-notice-card__support a {
   color: var(--blue);
