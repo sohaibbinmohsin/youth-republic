@@ -23,9 +23,6 @@ export function UnverifiedProfileNoticeCard({
     >
       <div className="verification-notice-card__head">
         <h3>{isRejected ? "Verification rejected" : "Verification required"}</h3>
-        <span className={`pill ${isRejected ? "pill--neg" : "pill--pend"} text-[0.7rem] py-0.5 px-2`}>
-          {isRejected ? "ID rejected" : "Unverified"}
-        </span>
       </div>
       <p>
         Unverified profiles are not considered for applications.{" "}
