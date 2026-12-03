@@ -14,6 +14,7 @@ import { DuotoneArt, getOrgConfig } from "@/components/DuotoneArt";
 import { coverBackgroundImage } from "@/lib/coverImage";
 import { fetchOpportunityServer as fetchOpportunity } from "@/lib/opportunityDataServer";
 import { ApplyHint } from "@/components/ApplyHint";
+import { OpportunityVerificationNotice } from "@/components/UnverifiedProfileNoticeCard";
 import { buildOpportunityShareMetadata, getPublicSiteUrl, toShareDrive } from "@/lib/og/shareCard";
 import {
   MULTIPLE_CITIES_LABEL,
@@ -223,7 +224,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
           </div>
         </div>
 
-        {/* Right Aside: Key Details Card */}
+        {/* Right Aside: Key Details Card + Unverified Notice */}
+        <div className="pane__aside-stack">
         <aside className="pane__aside aside-cta">
           {/* Organization Header Badge with Purple Verified Tick */}
           <div className="flex items-center gap-2.5 pb-3 mb-3 border-b border-[#E7E4DC]">
@@ -396,6 +398,8 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
             )}
           </div>
         </aside>
+        <OpportunityVerificationNotice />
+        </div>
       </div>
 
       {/* Mobile Sticky Action Bar: rendered only when accepting applications */}

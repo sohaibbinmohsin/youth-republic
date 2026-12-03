@@ -122,4 +122,20 @@ describe("SubmitHoursForm", () => {
       );
     });
   });
+
+  it("maps volunteer_unverified from the server to a readable verification message", async () => {
+    vi.mocked(edgeFunctions.submitHours).mockRejectedValue(new Error("volunteer_unverified"));
+    const user = userEvent.setup();
+
+    render(
+      <SubmitHoursForm participationId="p1" opportunityId="opp1" organizationId="org1" accessToken="t" onSubmitted={vi.fn()} />,
+    );
+    await user.type(screen.getByLabelText("Date"), "2026-08-01");
+    await user.type(screen.getByLabelText("Hours"), "3");
+    await user.click(screen.getByRole("button", { name: "Submit hours" }));
+
+    await waitFor(() =>
+      expect(screen.getByText(/profile must be verified before you can log hours/i)).toBeInTheDocument(),
+    );
+  });
 });

@@ -697,4 +697,68 @@ describe("PortfolioPage", () => {
     expect(screen.getByLabelText("Emergency contact phone")).toHaveValue("");
     expect(screen.getByLabelText("Full name")).toHaveValue("");
   });
+
+  it("blocks logging hours for unverified volunteers and shows verification notice with support link", async () => {
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "pending_verification",
+        },
+        totalVerifiedHours: 0,
+        participations: [
+          {
+            id: "part-1",
+            status: "in_progress",
+            organization_id: "org-1",
+            opportunities: { id: "opp-1", name: "Beach Cleanup" },
+          },
+        ],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+
+    const logHoursBtn = await screen.findByRole("button", { name: "Log hours" });
+    expect(logHoursBtn).toBeDisabled();
+    expect(screen.getByText(/profile verification required to log hours/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "support" })).toHaveAttribute(
+      "href",
+      "mailto:support@themohsinproject.org",
+    );
+  });
+
+  it("allows verified volunteers to log hours for a loggable programme", async () => {
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: {
+          id: "vol-1",
+          full_name: "Aisha Khan",
+          city: "Lahore",
+          institution: "LUMS",
+          created_at: "2026-01-15T00:00:00Z",
+          status: "active",
+        },
+        totalVerifiedHours: 0,
+        participations: [
+          {
+            id: "part-1",
+            status: "in_progress",
+            organization_id: "org-1",
+            opportunities: { id: "opp-1", name: "Beach Cleanup" },
+          },
+        ],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+
+    const logHoursBtn = await screen.findByRole("button", { name: "Log hours" });
+    expect(logHoursBtn).not.toBeDisabled();
+    expect(screen.queryByText(/profile verification required to log hours/i)).not.toBeInTheDocument();
+  });
 });

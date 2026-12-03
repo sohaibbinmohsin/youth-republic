@@ -39,6 +39,17 @@ export async function submitHours(
     throw new Error("forbidden");
   }
 
+  // Only verified ("active") volunteers can log hours.
+  const { data: volunteer, error: volunteerError } = await supabase
+    .from("volunteers")
+    .select("status")
+    .eq("id", input.volunteerId)
+    .single();
+  if (volunteerError) throw volunteerError;
+  if (volunteer.status !== "active") {
+    throw new Error("volunteer_unverified");
+  }
+
   // Basic shape checks — the client validates too, but never trust it.
   if (!input.activityDate || Number.isNaN(Date.parse(input.activityDate))) {
     throw new Error("invalid_input");
