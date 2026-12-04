@@ -63,10 +63,17 @@ export function describeApiError(code: string): FriendlyApiError {
   };
 }
 
+let pendingScrollTimer: ReturnType<typeof setTimeout> | null = null;
+
 /** Scrolls to (and focuses) the first visible error after React has re-rendered. */
 export function scrollToFirstFormError(): void {
-  if (typeof window === "undefined") return;
-  setTimeout(() => {
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  if (pendingScrollTimer !== null) {
+    clearTimeout(pendingScrollTimer);
+  }
+  pendingScrollTimer = setTimeout(() => {
+    pendingScrollTimer = null;
+    if (typeof document === "undefined") return;
     const el =
       document.querySelector<HTMLElement>(".has-error, .input-error, .field__error") ??
       document.querySelector<HTMLElement>("[role='alert']");
