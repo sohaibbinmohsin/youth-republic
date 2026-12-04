@@ -882,6 +882,33 @@ select {
   font-weight: 600;
   text-decoration: underline;
 }
+.verification-notice-card--inline .verification-notice-card__msg {
+  margin-bottom: .4rem;
+}
+.verification-notice-card--inline .verification-notice-card__support {
+  margin-top: 0 !important;
+}
+@media (min-width: 768px) {
+  .verification-notice-card--inline {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: .75rem 1.25rem;
+  }
+  .verification-notice-card--inline .verification-notice-card__msg {
+    margin: 0;
+    white-space: nowrap;
+  }
+  .verification-notice-card--inline .verification-notice-card__detail {
+    display: none;
+  }
+  .verification-notice-card--inline .verification-notice-card__support {
+    margin: 0 !important;
+    font-size: .84rem !important;
+    text-align: right;
+  }
+}
 
 /* Responsive summary card toggling between desktop aside and mobile form inline */
 .apply-aside-desktop {
@@ -1019,7 +1046,7 @@ button.pill:disabled { cursor: not-allowed; opacity: .6; }
   width: 100%; font: inherit; padding: .7rem .85rem; border: 1px solid var(--line);
   border-radius: var(--radius-btn); background-color: var(--bg); color: var(--ink);
 }
-.field textarea { min-height: 96px; resize: vertical; }
+.field textarea { display: block; min-height: 96px; resize: vertical; }
 .field select {
   appearance: none; -webkit-appearance: none;
   padding-right: 2.75rem;
@@ -1124,8 +1151,8 @@ button.pill:disabled { cursor: not-allowed; opacity: .6; }
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  margin-top: 0.35rem;
 }
+.field label.log-hours__photo-add,
 .log-hours__photo-add {
   position: relative;
   display: inline-flex;
@@ -1133,6 +1160,7 @@ button.pill:disabled { cursor: not-allowed; opacity: .6; }
   justify-content: center;
   width: 76px;
   height: 76px;
+  margin-bottom: 0;
   border-radius: 12px;
   border: 2px dotted var(--blue);
   background: var(--bg);

@@ -890,6 +890,7 @@ export default function PortfolioPage() {
                 <button
                   type="button"
                   className="btn btn--primary btn--sm"
+                  style={{ marginLeft: "auto", flexShrink: 0 }}
                   disabled={!isVerified || loggableProgrammes.length === 0}
                   title={
                     !isVerified
@@ -910,14 +911,16 @@ export default function PortfolioPage() {
               {!isVerified && (
                 <div
                   role="status"
-                  className={`verification-notice-card ${isRejected ? "verification-notice-card--rejected" : ""}`}
+                  className={`verification-notice-card verification-notice-card--inline ${isRejected ? "verification-notice-card--rejected" : ""}`}
                   style={{ marginBottom: "1rem" }}
                 >
-                  <p style={{ marginBottom: ".4rem" }}>
+                  <p className="verification-notice-card__msg">
                     <strong>Profile verification required to log hours.</strong>{" "}
-                    You can log volunteer hours once your identity has been verified.
+                    <span className="verification-notice-card__detail">
+                      You can log volunteer hours once your identity has been verified.
+                    </span>
                   </p>
-                  <p className="verification-notice-card__support" style={{ marginTop: 0 }}>
+                  <p className="verification-notice-card__support">
                     <button
                       type="button"
                       onClick={() => setActiveTab("details")}
