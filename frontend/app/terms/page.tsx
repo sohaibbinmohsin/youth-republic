@@ -17,7 +17,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p className="mt-2 text-sm text-[#6B6B66]">
-          Last updated: August 31, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
+          Last updated: December 4, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
         </p>
       </div>
 
@@ -71,23 +71,33 @@ export default function TermsPage() {
             <li>Provide truthful, accurate demographic and contact information during registration.</li>
             <li>Maintain only one (1) active volunteer profile across the network.</li>
             <li>
-              Upload authentic CNIC (for adults) or B-Form (for minors) documentation to obtain verified status.
+              Complete identity verification using an authentic CNIC, Passport, or B-Form (for minors), either by uploading the
+              document online or through in-person verification with an authorized representative.
             </li>
           </ul>
         </section>
 
         <section className="rounded-xl border border-[#941A80]/20 bg-[#941A80]/5 p-5">
           <h2 className="font-['Oswald'] text-lg font-bold uppercase tracking-wider text-[#941A80] mb-2">
-            4. Document Privacy &amp; Immediate Purge Architecture
+            4. Document Privacy, In-Person Verification &amp; Immediate Purge
           </h2>
           <p className="text-[#24262D] font-medium mb-1">
             Your government identity documents are permanently deleted immediately after verification.
           </p>
           <p>
-            To protect users from any data leakage incident, raw CNIC and B-Form files are reviewed exclusively by authorized
-            compliance officers of The Mohsin Project Global and <strong>immediately purged from our systems</strong> once verification
-            is completed. We do not store raw document files long-term. Partner non-profits only ever see your verified badge, academic
-            profile, and accredited service hours.
+            To protect users from any data leakage incident, raw CNIC, Passport, and B-Form files uploaded online are reviewed
+            exclusively by authorized compliance officers of The Mohsin Project Global and{" "}
+            <strong>immediately purged from our systems</strong> once verification is completed. We do not store raw document files
+            long-term. Partner non-profits only ever see your verified badge, academic profile, and accredited service hours.
+          </p>
+          <p className="mt-3">
+            <strong>In-Person Verification:</strong> Volunteers who prefer not to upload a digital copy may verify their identity in
+            person by presenting their original government ID to an authorized representative (email{" "}
+            <a href="mailto:youth.republic@rizq.org" className="text-[#941A80] font-medium underline">
+              youth.republic@rizq.org
+            </a>{" "}
+            to arrange). No photograph, scan, or copy of the document is collected or stored during in-person verification; only the
+            verification status and an audit record of the confirmation are saved.
           </p>
         </section>
 

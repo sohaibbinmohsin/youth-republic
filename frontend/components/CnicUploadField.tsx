@@ -122,7 +122,7 @@ export function CnicUploadField({
     ? "Pending verification"
     : verifiedOnFile
     ? "Verified"
-    : "Required for verification";
+    : "Optional if verifying in person";
   const rejectionReason = rejectionReasonProp?.trim() ?? "";
   const reasonSentence = rejectionReason
     ? ` Reason: ${rejectionReason}${/[.!?]$/.test(rejectionReason) ? "" : "."}`
@@ -172,6 +172,16 @@ export function CnicUploadField({
         />
         {uploading && <span className="text-xs text-[var(--ink-2)] animate-pulse flex-shrink-0">Uploading…</span>}
       </div>
+
+      {!verifiedOnFile && (
+        <p className="text-xs text-[var(--ink-2)] mb-0">
+          Prefer not to upload? Email{" "}
+          <a href="mailto:youth.republic@rizq.org" className="underline font-medium text-[var(--ink)]">
+            youth.republic@rizq.org
+          </a>{" "}
+          to arrange in-person verification.
+        </p>
+      )}
 
       {onFile && (
         <p className={`text-xs font-medium mb-0 ${verifiedOnFile ? "text-green-700" : "text-[var(--ink)]"}`}>

@@ -464,15 +464,6 @@ export const ApplyForm = forwardRef<
           currentErrors.idDocNumber = "Must be a 13-digit number (XXXXX-XXXXXXX-X)";
         }
 
-        if (!resolvedIdDocAttachmentId && !profile.idDocFileName) {
-          currentErrors.idDocAttachmentId =
-            profileDraft.idDocType === "passport"
-              ? "Please upload your Passport scan or photo"
-              : profileDraft.idDocType === "b_form"
-              ? "Please upload your B-Form document scan"
-              : "Please upload your CNIC document scan";
-        }
-
         if (isMinorApplicant) {
           if (!profileDraft.guardianName.trim()) currentErrors.guardianName = "Guardian name is required";
           if (!profileDraft.guardianContact.trim()) currentErrors.guardianContact = "Guardian contact is required";

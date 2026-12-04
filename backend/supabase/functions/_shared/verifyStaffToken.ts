@@ -12,6 +12,8 @@ export interface StaffClaims {
   staffId: string;
   platformOwner: boolean;
   canVerifyIdentity: boolean;
+  writesBlocked?: boolean;
+  impersonating?: boolean;
   orgRoles: { organizationId: string }[];
   moduleAccess: ModuleAccessEntry[];
 }
@@ -47,11 +49,17 @@ export async function verifyStaffToken(authHeader: string | null): Promise<Staff
       // entirely would otherwise verify successfully and never expire.
       throw new Error("unauthorized");
     }
+    const writesBlocked =
+      Boolean(payload.writes_blocked) ||
+      Boolean(payload.impersonating) ||
+      payload.actor_type === "impersonation";
     return {
       actorType: String(payload.actor_type ?? "staff"),
       staffId: payload.staff_id,
       platformOwner: Boolean(payload.platform_owner),
       canVerifyIdentity: Boolean(payload.can_verify_identity) || Boolean(payload.platform_owner),
+      writesBlocked,
+      impersonating: Boolean(payload.impersonating) || payload.actor_type === "impersonation",
       orgRoles: Array.isArray(payload.org_roles)
         ? (payload.org_roles as Array<Record<string, unknown>>).map((r) => ({
           organizationId: String(r.organization_id),

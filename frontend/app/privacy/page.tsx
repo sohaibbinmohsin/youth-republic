@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="mt-2 text-sm text-[#6B6B66]">
-          Last updated: August 31, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
+          Last updated: December 4, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
         </p>
       </div>
 
@@ -33,7 +33,7 @@ export default function PrivacyPage() {
           </p>
           <p className="mt-2">
             To eliminate data leakage risks and provide uncompromising privacy defense, Youth Republic enforces an immediate document purge architecture
-            for all sensitive government identification documents.
+            for all sensitive government identification documents and also offers in-person verification with no document upload required.
           </p>
         </section>
 
@@ -51,8 +51,15 @@ export default function PrivacyPage() {
               and bio.
             </li>
             <li>
-              <strong>Transient Identity Verification Documents (Immediately Purged):</strong> CNIC/NICOP (for adults aged 18+) or B-Form document (for minors aged 13–17),
-              uploaded solely for active verification and deleted permanently immediately thereafter.
+              <strong>Identity Verification (Online Upload or In-Person):</strong> Your required government ID number (CNIC/NICOP, Passport, or
+              B-Form for minors aged 13–17) is collected as a unique profile identifier. For online verification, uploaded document files are used
+              solely for active review and permanently deleted immediately thereafter. For volunteers who choose{" "}
+              <strong>in-person verification</strong> (arranged via{" "}
+              <a href="mailto:youth.republic@rizq.org" className="text-[#941A80] font-medium underline">
+                youth.republic@rizq.org
+              </a>
+              ), no copy of the government ID is uploaded or stored&mdash;only your required ID number on your profile and an audit record
+              confirming verification.
             </li>
             <li>
               <strong>Guardian Consent &amp; Safeguarding:</strong> For volunteers under 18, guardian full name, relationship, contact
@@ -73,9 +80,11 @@ export default function PrivacyPage() {
             Your government identity documents are permanently deleted the moment verification is complete.
           </p>
           <p>
-            To prevent any data leakage incident, raw CNIC, NICOP, and B-Form files are <strong>permanently wiped and deleted</strong> from our servers
-            immediately after an authorized officer validates your identity. We do not store document copies long-term. Only an immutable cryptographic
-            verification badge remains on your profile. Identity files are never shared with partner organizations, recruiters, or third parties.
+            To prevent any data leakage incident, raw CNIC, NICOP, Passport, and B-Form files uploaded online are{" "}
+            <strong>permanently wiped and deleted</strong> from our servers immediately after an authorized officer validates your identity. If you
+            previously uploaded a file and instead complete in-person verification, any pending uploaded file is likewise permanently deleted upon
+            verification. We do not store document copies long-term. Only a verified status and audit record remain on your profile. Identity files
+            are never shared with partner organizations, recruiters, or third parties.
           </p>
         </section>
 
