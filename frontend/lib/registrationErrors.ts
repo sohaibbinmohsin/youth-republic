@@ -39,6 +39,21 @@ const MAP: Record<string, { field?: string; message: string }> = {
     field: "idDocType",
     message: "Volunteers under 18 must select B-Form as the document type.",
   },
+  already_applied: {
+    message: "You have already applied to this opportunity. Each volunteer can only apply once.",
+  },
+  already_selected: {
+    message: "You have already been selected for this opportunity. Each volunteer can only apply once.",
+  },
+  already_rejected: {
+    message: "Your previous application for this opportunity was not selected. Each volunteer can only apply once.",
+  },
+  already_withdrawn: {
+    message: "You have already applied to and withdrawn from this opportunity. Each volunteer can only apply once.",
+  },
+  already_waitlisted: {
+    message: "You are already on the waitlist for this opportunity. Each volunteer can only apply once.",
+  },
   opportunity_unavailable: { message: "This opportunity is no longer accepting applications." },
   id_doc_required: {
     field: "idDocNumber",

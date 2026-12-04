@@ -91,6 +91,10 @@ export async function applyToOpportunity(
   let applicationId: string;
   if (existingApp) {
     if (existingApp.status !== "draft") {
+      if (existingApp.status === "selected") throw new Error("already_selected");
+      if (existingApp.status === "rejected") throw new Error("already_rejected");
+      if (existingApp.status === "withdrawn") throw new Error("already_withdrawn");
+      if (existingApp.status === "waitlisted") throw new Error("already_waitlisted");
       throw new Error("already_applied");
     }
     const { data: updatedApp, error: uErr } = await supabase.from("applications").update({
@@ -123,7 +127,10 @@ export async function applyToOpportunity(
       consent_accepted: resolveConsent(form, input.answers),
       draft_profile: {},
     }).select("id").single();
-    if (iErr) throw iErr;
+    if (iErr) {
+      if (iErr.code === "23505") throw new Error("already_applied");
+      throw iErr;
+    }
     applicationId = app.id;
   }
 

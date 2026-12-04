@@ -357,4 +357,74 @@ describe("ApplyForm (dynamic)", () => {
     expect(screen.queryByText(/must provide a B-Form/i)).not.toBeInTheDocument();
     expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
   });
+
+  it("blocks submit when pending profile details are shown and no verification document has been uploaded", async () => {
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{
+          fullName: "Bilal Ahmed",
+          email: "bilal@example.com",
+          phone: "0300 1234567",
+          dob: "2000-01-01",
+          gender: "male",
+          country: "Pakistan",
+          province: "Punjab",
+          city: "Lahore",
+          institution: "LUMS",
+          degreeProgram: "BS CS",
+          idDocType: "cnic",
+          idDocNumber: "35202-1234567-1",
+          emergencyContactName: "Sara Khan",
+          emergencyContactPhone: "0300 7654321",
+          hasPendingDetails: true,
+        }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("Evening"));
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByText("Please upload your CNIC document scan")).toBeInTheDocument();
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+  });
+
+  it("shows exact already-applied error message when re-applying", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockRejectedValue(new Error("already_rejected"));
+    const user = userEvent.setup();
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={opportunity}
+        initialVolunteerProfile={{
+          id: "vol-1",
+          fullName: "Ayesha Khan",
+          email: "ayesha@example.com",
+          phone: "0300 1234567",
+          emergencyContactName: "Sara Khan",
+          emergencyContactPhone: "0300 7654321",
+        }}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "Trying again.");
+    await user.click(screen.getByLabelText("Evening"));
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(
+      await screen.findByText(
+        "Your previous application for this opportunity was not selected. Each volunteer can only apply once.",
+      ),
+    ).toBeInTheDocument();
+  });
 });
