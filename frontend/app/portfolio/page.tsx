@@ -1305,7 +1305,9 @@ export default function PortfolioPage() {
               <div className="field">
                 <div className="flex items-center justify-between mb-1">
                   <label className="mb-0">Full name</label>
-                  <span className="pill pill--pos text-[0.7rem] py-0.5 px-2">Verified</span>
+                  <span className={`pill ${isVerified ? "pill--pos" : "pill--pend"} text-[0.7rem] py-0.5 px-2`}>
+                    {isVerified ? "Verified" : "Unverified"}
+                  </span>
                 </div>
                 <input type="text" readOnly value={volunteer.full_name} className="bg-gray-50 cursor-not-allowed" />
                 <p className="hint">Name is bound to your Volunteer ID and verified documents.</p>

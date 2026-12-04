@@ -690,6 +690,8 @@ describe("PortfolioPage", () => {
     expect(dobTag?.querySelector(".pill")).toHaveTextContent("Unverified");
     expect(dob.closest(".field")).toHaveTextContent("Must match your official document.");
     expect(screen.getByRole("button", { name: "Choose date from calendar" })).toBeInTheDocument();
+    const fullNameField = screen.getByDisplayValue("Aisha Khan").closest(".field");
+    expect(fullNameField?.querySelector(".pill")).toHaveTextContent("Unverified");
     expect(screen.getByText("Name is bound to your Volunteer ID and verified documents.")).toBeInTheDocument();
   });
 
