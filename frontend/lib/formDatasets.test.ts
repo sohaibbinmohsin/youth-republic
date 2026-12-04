@@ -16,7 +16,7 @@ import {
   formatInstitutionDisplay,
 } from "./formDatasets";
 
-describe("formDatasets - pak-geodata@0.12.0 cities, provinces, and country", () => {
+describe("formDatasets - pak-geodata@0.12.2 cities, provinces, and country", () => {
   it("loads all 136 verified cities and 7 provinces from pak-geodata", () => {
     expect(CITIES.length).toBe(136);
     expect(PAKISTAN_PROVINCES.length).toBe(7);
@@ -24,7 +24,7 @@ describe("formDatasets - pak-geodata@0.12.0 cities, provinces, and country", () 
     expect(FIXED_COUNTRY).toBe("Pakistan");
   });
 
-  it("resolves canonical cities (including 0.12.0 additions) and auto-derives provinces", () => {
+  it("resolves canonical cities (including 0.12.x additions) and auto-derives provinces", () => {
     expect(findCanonicalCity("lahore")?.label).toBe("Lahore");
     expect(getProvinceForCity("Lahore")).toBe("Punjab");
     expect(getProvinceForCity("Sadiqabad")).toBe("Punjab");
@@ -67,7 +67,7 @@ describe("formDatasets - pak-geodata@0.12.0 cities, provinces, and country", () 
   });
 });
 
-describe("formDatasets - pak-geodata@0.12.1 institutions, branches, and multi-alias search", () => {
+describe("formDatasets - pak-geodata@0.12.2 institutions, branches, and multi-alias search", () => {
   it("loads schools, colleges, and universities from pak-geodata/institutions", () => {
     expect(INSTITUTION_ENTRIES.length).toBeGreaterThanOrEqual(428);
     const categories = new Set(INSTITUTION_ENTRIES.map((e) => e.category));
@@ -117,6 +117,9 @@ describe("formDatasets - pak-geodata@0.12.1 institutions, branches, and multi-al
     expect(nustBranches.some((b) => b.label === "H-12 Main Campus, Islamabad")).toBe(true);
     expect(nustBranches.some((b) => b.label === "Military College of Engineering (MCE), Risalpur")).toBe(true);
 
+    const riphahBranches = getInstitutionBranches("Riphah International University");
+    expect(riphahBranches.some((b) => b.label === "Sahiwal Campus")).toBe(true);
+
     const smiuBranches = getInstitutionBranches("Sindh Madressatul Islam University");
     expect(smiuBranches.length).toBeGreaterThanOrEqual(2);
 
@@ -151,10 +154,16 @@ describe("formDatasets - pak-geodata@0.12.1 institutions, branches, and multi-al
     // Branch alias lookup resolves parent institution
     expect(searchInstitutionItems("PAF Chapter")[0]?.label).toBe("The City School");
 
-    // Multi-word spelling typos resolve accurately
+    // Multi-word spelling typos resolve natively via pak-geodata@0.12.2
     expect(searchInstitutionItems("sindh madarsatui islam university")[0]?.label).toBe(
       "Sindh Madressatul Islam University",
     );
+    expect(searchInstitutionItems("lahor gramar")[0]?.label).toBe("Lahore Grammar School");
+    expect(
+      searchInstitutionItems("beconhouse gulberg").some(
+        (i) => i.label === "Beaconhouse School System" || i.label === "Beaconhouse College Programme",
+      ),
+    ).toBe(true);
   });
 
   it("formats institution and optional branch for display", () => {

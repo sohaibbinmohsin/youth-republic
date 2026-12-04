@@ -1,5 +1,5 @@
 /**
- * Canonical Pakistan cities and provinces synced with `pak-geodata@0.12.1`
+ * Canonical Pakistan cities and provinces synced with `pak-geodata@0.12.2`
  * (136 verified cities across 7 provinces and administrative territories).
  *
  * Used by Edge Functions to strictly validate volunteer cities, derive the
