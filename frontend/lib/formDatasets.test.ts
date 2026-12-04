@@ -67,14 +67,16 @@ describe("formDatasets - pak-geodata@0.12.0 cities, provinces, and country", () 
   });
 });
 
-describe("formDatasets - pak-geodata@0.12.0 institutions, branches, and multi-alias search", () => {
+describe("formDatasets - pak-geodata@0.12.1 institutions, branches, and multi-alias search", () => {
   it("loads schools, colleges, and universities from pak-geodata/institutions", () => {
-    expect(INSTITUTION_ENTRIES.length).toBeGreaterThanOrEqual(400);
+    expect(INSTITUTION_ENTRIES.length).toBeGreaterThanOrEqual(428);
     const categories = new Set(INSTITUTION_ENTRIES.map((e) => e.category));
     expect(categories).toEqual(new Set(["school", "college", "university"]));
 
     expect(findInstitutionByLabel("Beaconhouse School System")?.category).toBe("school");
+    expect(findInstitutionByLabel("American Lycetuff")?.category).toBe("school");
     expect(findInstitutionByLabel("Beaconhouse College Programme")?.category).toBe("college");
+    expect(findInstitutionByLabel("Beaconhouse International College")?.category).toBe("college");
     expect(findInstitutionByLabel("Lahore University of Management Sciences")?.category).toBe("university");
     expect(findInstitutionByLabel("University of Engineering and Technology, Lahore")?.category).toBe("university");
     expect(findInstitutionByLabel("Aga Khan University")?.category).toBe("university");
@@ -83,12 +85,14 @@ describe("formDatasets - pak-geodata@0.12.0 institutions, branches, and multi-al
     expect(findInstitutionByLabel("Ziauddin University")?.category).toBe("university");
     expect(findInstitutionByLabel("Lahore College for Women University")?.category).toBe("university");
     expect(findInstitutionByLabel("University of Home Economics, Lahore")?.category).toBe("university");
+    expect(findInstitutionByLabel("Karachi School of Business & Leadership")?.category).toBe("university");
   });
 
   it("exposes branches (with aliases) for multi-branch schools, colleges, and universities", () => {
     const bssBranches = getInstitutionBranches("Beaconhouse School System");
-    expect(bssBranches.length).toBeGreaterThanOrEqual(30);
+    expect(bssBranches.length).toBeGreaterThanOrEqual(45);
     expect(bssBranches.some((b) => b.label === "Johar Town Campus, Lahore")).toBe(true);
+    expect(bssBranches.some((b) => b.label === "Liberty Campus, Lahore")).toBe(true);
 
     const tcsBranches = getInstitutionBranches("The City School");
     const paf = tcsBranches.find((b) => b.label === "PAF Campus, Karachi");
@@ -100,12 +104,18 @@ describe("formDatasets - pak-geodata@0.12.0 institutions, branches, and multi-al
 
     const lgsBranches = getInstitutionBranches("Lahore Grammar School");
     expect(lgsBranches.some((b) => b.label === "55 Main Gulberg, Lahore")).toBe(true);
+    expect(lgsBranches.some((b) => b.label === "Shahjamal Campus, Lahore")).toBe(true);
 
     const bcpBranches = getInstitutionBranches("Beaconhouse College Programme");
     expect(bcpBranches.some((b) => b.label === "Gulberg Campus, Lahore")).toBe(true);
+    expect(bcpBranches.some((b) => b.label === "Liberty Campus, Lahore")).toBe(true);
+
+    const rootsIvyBranches = getInstitutionBranches("Roots IVY International");
+    expect(rootsIvyBranches.some((b) => b.label === "ICMS DHA Rahbar Campus, Lahore")).toBe(true);
 
     const nustBranches = getInstitutionBranches("National University of Sciences and Technology");
     expect(nustBranches.some((b) => b.label === "H-12 Main Campus, Islamabad")).toBe(true);
+    expect(nustBranches.some((b) => b.label === "Military College of Engineering (MCE), Risalpur")).toBe(true);
 
     const smiuBranches = getInstitutionBranches("Sindh Madressatul Islam University");
     expect(smiuBranches.length).toBeGreaterThanOrEqual(2);
