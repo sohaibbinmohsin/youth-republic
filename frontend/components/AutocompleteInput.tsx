@@ -12,12 +12,14 @@ export interface AutocompleteInputProps {
   onSelectItem?: (item: AutocompleteItem) => void;
   placeholder?: string;
   dataset: AutocompleteItem[];
+  /** Optional custom search function (e.g. `pak-geodata`'s `searchInstitutions`). */
+  searchFn?: (query: string, limit: number) => AutocompleteItem[];
   required?: boolean;
   maxResults?: number;
   /**
    * When true, arbitrary free-text input is not considered a valid selection.
-   * On blur, exact case-insensitive label matches are normalized to their canonical label;
-   * non-matching text triggers `onInvalidBlur` if provided.
+   * On blur, exact case-insensitive label matches (or unique exact alias matches)
+   * are normalized to their canonical label; non-matching text triggers `onInvalidBlur` if provided.
    */
   strict?: boolean;
   onInvalidBlur?: (currentValue: string) => void;
@@ -42,6 +44,7 @@ export function AutocompleteInput({
   onSelectItem,
   placeholder,
   dataset,
+  searchFn,
   required = false,
   maxResults = 8,
   strict = false,
@@ -65,13 +68,13 @@ export function AutocompleteInput({
   const suggestions = useMemo(() => {
     const trimmed = value.trim();
     if (trimmed.length > 0) {
-      return searchSimilarItems(trimmed, dataset, maxResults);
+      return searchFn ? searchFn(trimmed, maxResults) : searchSimilarItems(trimmed, dataset, maxResults);
     }
     if (showDefaultSuggestions) {
       return dataset.slice(0, maxResults);
     }
     return [];
-  }, [value, dataset, maxResults, showDefaultSuggestions]);
+  }, [value, dataset, searchFn, maxResults, showDefaultSuggestions]);
 
   // Total keyboard-navigable rows: dataset matches + optional "Other" option.
   const totalOptions = suggestions.length + (hasOtherOption ? 1 : 0);
@@ -84,12 +87,26 @@ export function AutocompleteInput({
     if (!strict) return;
     const trimmed = currentVal.trim();
     if (!trimmed) return;
-    const exactMatch = dataset.find((item) => item.label.toLowerCase() === trimmed.toLowerCase());
+    const lowered = trimmed.toLowerCase();
+    const exactMatch = dataset.find((item) => item.label.toLowerCase() === lowered);
     if (exactMatch) {
       if (exactMatch.label !== currentVal) {
         onChange(exactMatch.label);
       }
       onSelectItem?.(exactMatch);
+      return;
+    }
+
+    // If the typed value is an exact alias for a single unique item (e.g. "SMIU", "LUMS", "PAF Chapter"), normalize it.
+    const aliasMatches = dataset.filter((item) =>
+      item.aliases?.some((a) => a.toLowerCase() === lowered),
+    );
+    if (aliasMatches.length === 1) {
+      const aliasMatch = aliasMatches[0];
+      if (aliasMatch.label !== currentVal) {
+        onChange(aliasMatch.label);
+      }
+      onSelectItem?.(aliasMatch);
     } else {
       onInvalidBlur?.(currentVal);
     }

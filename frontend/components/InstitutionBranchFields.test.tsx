@@ -52,8 +52,8 @@ describe("InstitutionBranchFields", () => {
 
     const branchInput = await screen.findByLabelText(/Branch \/ Campus/i);
     await user.type(branchInput, "Gulberg");
-    await user.click(await screen.findByRole("option", { name: /^Gulberg Campus$/i }));
-    expect(branchInput).toHaveValue("Gulberg Campus");
+    await user.click(await screen.findByRole("option", { name: /Gulberg Campus, Lahore/i }));
+    expect(branchInput).toHaveValue("Gulberg Campus, Lahore");
 
     // Switching back to a single-campus university clears the old branch
     await user.clear(instInput);
@@ -62,8 +62,36 @@ describe("InstitutionBranchFields", () => {
     expect(screen.queryByLabelText(/Branch \/ Campus/i)).not.toBeInTheDocument();
     expect(onSpy).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        institution: "Lahore University of Management Sciences (LUMS)",
+        institution: "Lahore University of Management Sciences",
         institutionBranch: "",
+      }),
+    );
+  });
+
+  it("finds institutions and branches via aliases and spelling variants (e.g. SMIU, PAF Chapter)", async () => {
+    const onSpy = vi.fn();
+    const user = userEvent.setup();
+    render(<ControlledInstitutionBranch onSpy={onSpy} />);
+
+    const instInput = screen.getByLabelText("Institution");
+    await user.type(instInput, "smiu");
+    await user.click(
+      await screen.findByRole("option", { name: /Sindh Madressatul Islam University/i }),
+    );
+    expect(instInput).toHaveValue("Sindh Madressatul Islam University");
+
+    // Switch to The City School via alias "TCS" and search branch via alias "PAF Chapter"
+    await user.clear(instInput);
+    await user.type(instInput, "tcs");
+    await user.click(await screen.findByRole("option", { name: /The City School/i }));
+
+    const branchInput = await screen.findByLabelText(/Branch \/ Campus/i);
+    await user.type(branchInput, "PAF Chapter");
+    await user.click(await screen.findByRole("option", { name: /PAF Campus, Karachi/i }));
+    expect(onSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        institution: "The City School",
+        institutionBranch: "PAF Campus, Karachi",
       }),
     );
   });

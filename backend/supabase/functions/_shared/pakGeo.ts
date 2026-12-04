@@ -1,6 +1,6 @@
 /**
- * Canonical Pakistan cities and provinces synced with `pak-geodata@0.11.0`
- * (79 verified cities across 7 provinces and administrative territories).
+ * Canonical Pakistan cities and provinces synced with `pak-geodata@0.12.0`
+ * (136 verified cities across 7 provinces and administrative territories).
  *
  * Used by Edge Functions to strictly validate volunteer cities, derive the
  * canonical province automatically, and enforce country = "Pakistan".
@@ -15,7 +15,7 @@ export interface ResolvedPakistanLocation {
 }
 
 const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, province: string]> = [
-  // Azad Jammu and Kashmir (7)
+  // Azad Jammu and Kashmir (9)
   ["muzaffarabad", "Muzaffarabad", "Azad Jammu and Kashmir"],
   ["mirpur", "Mirpur", "Azad Jammu and Kashmir"],
   ["rawalakot", "Rawalakot", "Azad Jammu and Kashmir"],
@@ -23,7 +23,9 @@ const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, provin
   ["bhimber", "Bhimber", "Azad Jammu and Kashmir"],
   ["bagh", "Bagh", "Azad Jammu and Kashmir"],
   ["pallandri", "Pallandri", "Azad Jammu and Kashmir"],
-  // Balochistan (10)
+  ["dadyal", "Dadyal", "Azad Jammu and Kashmir"],
+  ["athmuqam", "Athmuqam", "Azad Jammu and Kashmir"],
+  // Balochistan (18)
   ["quetta", "Quetta", "Balochistan"],
   ["gwadar", "Gwadar", "Balochistan"],
   ["turbat", "Turbat", "Balochistan"],
@@ -34,7 +36,15 @@ const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, provin
   ["zhob", "Zhob", "Balochistan"],
   ["loralai", "Loralai", "Balochistan"],
   ["dera-murad-jamali", "Dera Murad Jamali", "Balochistan"],
-  // Gilgit-Baltistan (7)
+  ["pishin", "Pishin", "Balochistan"],
+  ["mastung", "Mastung", "Balochistan"],
+  ["kalat", "Kalat", "Balochistan"],
+  ["panjgur", "Panjgur", "Balochistan"],
+  ["dera-allah-yar", "Dera Allah Yar", "Balochistan"],
+  ["usta-mohammad", "Usta Mohammad", "Balochistan"],
+  ["bela", "Bela", "Balochistan"],
+  ["pasni", "Pasni", "Balochistan"],
+  // Gilgit-Baltistan (11)
   ["gilgit", "Gilgit", "Gilgit-Baltistan"],
   ["skardu", "Skardu", "Gilgit-Baltistan"],
   ["karimabad-hunza", "Karimabad", "Gilgit-Baltistan"],
@@ -42,9 +52,13 @@ const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, provin
   ["aliabad-hunza", "Aliabad", "Gilgit-Baltistan"],
   ["gahkuch", "Gahkuch", "Gilgit-Baltistan"],
   ["khaplu", "Khaplu", "Gilgit-Baltistan"],
+  ["astore", "Astore", "Gilgit-Baltistan"],
+  ["shigar", "Shigar", "Gilgit-Baltistan"],
+  ["nagar", "Nagar", "Gilgit-Baltistan"],
+  ["ghizer", "Ghizer", "Gilgit-Baltistan"],
   // Islamabad Capital Territory (1)
   ["islamabad", "Islamabad", "Islamabad Capital Territory"],
-  // Khyber Pakhtunkhwa (9)
+  // Khyber Pakhtunkhwa (20)
   ["peshawar", "Peshawar", "Khyber Pakhtunkhwa"],
   ["abbottabad", "Abbottabad", "Khyber Pakhtunkhwa"],
   ["mardan", "Mardan", "Khyber Pakhtunkhwa"],
@@ -54,7 +68,18 @@ const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, provin
   ["nowshera", "Nowshera", "Khyber Pakhtunkhwa"],
   ["swabi", "Swabi", "Khyber Pakhtunkhwa"],
   ["mansehra", "Mansehra", "Khyber Pakhtunkhwa"],
-  // Punjab (37)
+  ["bannu", "Bannu", "Khyber Pakhtunkhwa"],
+  ["charsadda", "Charsadda", "Khyber Pakhtunkhwa"],
+  ["haripur", "Haripur", "Khyber Pakhtunkhwa"],
+  ["chitral", "Chitral", "Khyber Pakhtunkhwa"],
+  ["topi", "Topi", "Khyber Pakhtunkhwa"],
+  ["timergara", "Timergara", "Khyber Pakhtunkhwa"],
+  ["karak", "Karak", "Khyber Pakhtunkhwa"],
+  ["lakki-marwat", "Lakki Marwat", "Khyber Pakhtunkhwa"],
+  ["tank", "Tank", "Khyber Pakhtunkhwa"],
+  ["buner", "Buner", "Khyber Pakhtunkhwa"],
+  ["battagram", "Battagram", "Khyber Pakhtunkhwa"],
+  // Punjab (58)
   ["lahore", "Lahore", "Punjab"],
   ["rawalpindi", "Rawalpindi", "Punjab"],
   ["faisalabad", "Faisalabad", "Punjab"],
@@ -92,7 +117,28 @@ const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, provin
   ["vehari", "Vehari", "Punjab"],
   ["wah-cantt", "Wah Cantt", "Punjab"],
   ["wazirabad", "Wazirabad", "Punjab"],
-  // Sindh (8)
+  ["murree", "Murree", "Punjab"],
+  ["narowal", "Narowal", "Punjab"],
+  ["kharian", "Kharian", "Punjab"],
+  ["sadiqabad", "Sadiqabad", "Punjab"],
+  ["kamra", "Kamra", "Punjab"],
+  ["mianwali", "Mianwali", "Punjab"],
+  ["pakpattan", "Pakpattan", "Punjab"],
+  ["toba-tek-singh", "Toba Tek Singh", "Punjab"],
+  ["layyah", "Layyah", "Punjab"],
+  ["lodhran", "Lodhran", "Punjab"],
+  ["bhakkar", "Bhakkar", "Punjab"],
+  ["rajanpur", "Rajanpur", "Punjab"],
+  ["khushab", "Khushab", "Punjab"],
+  ["nankana-sahib", "Nankana Sahib", "Punjab"],
+  ["burewala", "Burewala", "Punjab"],
+  ["kamoke", "Kamoke", "Punjab"],
+  ["arifwala", "Arifwala", "Punjab"],
+  ["pattoki", "Pattoki", "Punjab"],
+  ["chichawatni", "Chichawatni", "Punjab"],
+  ["hasilpur", "Hasilpur", "Punjab"],
+  ["mian-channu", "Mian Channu", "Punjab"],
+  // Sindh (19)
   ["karachi", "Karachi", "Sindh"],
   ["hyderabad", "Hyderabad", "Sindh"],
   ["sukkur", "Sukkur", "Sindh"],
@@ -101,6 +147,17 @@ const CANONICAL_CITIES: ReadonlyArray<readonly [id: string, name: string, provin
   ["mirpur-khas", "Mirpur Khas", "Sindh"],
   ["jacobabad", "Jacobabad", "Sindh"],
   ["shikarpur", "Shikarpur", "Sindh"],
+  ["dadu", "Dadu", "Sindh"],
+  ["khairpur", "Khairpur", "Sindh"],
+  ["jamshoro", "Jamshoro", "Sindh"],
+  ["kotri", "Kotri", "Sindh"],
+  ["badin", "Badin", "Sindh"],
+  ["thatta", "Thatta", "Sindh"],
+  ["sanghar", "Sanghar", "Sindh"],
+  ["tando-adam", "Tando Adam", "Sindh"],
+  ["tando-allahyar", "Tando Allahyar", "Sindh"],
+  ["ghotki", "Ghotki", "Sindh"],
+  ["umerkot", "Umerkot", "Sindh"],
 ];
 
 const CITY_LOOKUP = new Map<string, ResolvedPakistanLocation>();

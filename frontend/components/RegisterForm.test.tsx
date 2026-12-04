@@ -388,8 +388,8 @@ describe("RegisterForm", () => {
 
     // Optional branch combobox appears
     const branchInput = await screen.findByLabelText(/Branch \/ Campus/i);
-    await user.type(branchInput, "Johar Town Boys");
-    await user.click(await screen.findByRole("option", { name: /Johar Town Boys' Campus/i }));
+    await user.type(branchInput, "Johar Town");
+    await user.click(await screen.findByRole("option", { name: /Johar Town Campus, Lahore/i }));
 
     await user.type(screen.getByLabelText("Degree program"), "A-Levels");
     await user.type(screen.getByLabelText("Emergency contact name"), "Ali Raza");
@@ -403,7 +403,7 @@ describe("RegisterForm", () => {
           province: "Punjab",
           country: "Pakistan",
           institution: "Beaconhouse School System",
-          institutionBranch: "Johar Town Boys' Campus",
+          institutionBranch: "Johar Town Campus, Lahore",
         }),
         accessToken,
       );

@@ -6,6 +6,7 @@ import {
   INSTITUTIONS,
   findInstitutionByLabel,
   getInstitutionBranches,
+  searchInstitutionItems,
 } from "@/lib/formDatasets";
 
 export interface InstitutionBranchValue {
@@ -260,6 +261,7 @@ export function InstitutionBranchFields({
               );
             }}
             dataset={INSTITUTIONS}
+            searchFn={searchInstitutionItems}
             maxResults={8}
             placeholder="e.g. Beaconhouse, LGS, LUMS, NUST"
             emptyMessage="Not in our list yet"

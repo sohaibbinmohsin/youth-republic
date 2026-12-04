@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   searchSimilarItems,
+  searchInstitutionItems,
   INSTITUTIONS,
   INSTITUTION_ENTRIES,
   CITIES,
@@ -15,25 +16,30 @@ import {
   formatInstitutionDisplay,
 } from "./formDatasets";
 
-describe("formDatasets - pak-geodata cities, provinces, and country", () => {
-  it("loads all 79 verified cities and 7 provinces from pak-geodata", () => {
-    expect(CITIES.length).toBe(79);
+describe("formDatasets - pak-geodata@0.12.0 cities, provinces, and country", () => {
+  it("loads all 136 verified cities and 7 provinces from pak-geodata", () => {
+    expect(CITIES.length).toBe(136);
     expect(PAKISTAN_PROVINCES.length).toBe(7);
     expect(COUNTRIES).toEqual([{ id: "pk", label: "Pakistan" }]);
     expect(FIXED_COUNTRY).toBe("Pakistan");
   });
 
-  it("resolves canonical cities and auto-derives provinces", () => {
+  it("resolves canonical cities (including 0.12.0 additions) and auto-derives provinces", () => {
     expect(findCanonicalCity("lahore")?.label).toBe("Lahore");
     expect(getProvinceForCity("Lahore")).toBe("Punjab");
+    expect(getProvinceForCity("Sadiqabad")).toBe("Punjab");
+    expect(getProvinceForCity("Murree")).toBe("Punjab");
     expect(getProvinceForCity("Karachi")).toBe("Sindh");
+    expect(getProvinceForCity("Dadu")).toBe("Sindh");
     expect(getProvinceForCity("Islamabad")).toBe("Islamabad Capital Territory");
     expect(getProvinceForCity("Peshawar")).toBe("Khyber Pakhtunkhwa");
+    expect(getProvinceForCity("Bannu")).toBe("Khyber Pakhtunkhwa");
     expect(getProvinceForCity("Quetta")).toBe("Balochistan");
     expect(getProvinceForCity("Muzaffarabad")).toBe("Azad Jammu and Kashmir");
     expect(getProvinceForCity("Gilgit")).toBe("Gilgit-Baltistan");
 
     expect(isCanonicalCity("Lahore")).toBe(true);
+    expect(isCanonicalCity("Sadiqabad")).toBe(true);
     expect(isCanonicalCity("Atlantis")).toBe(false);
     expect(getProvinceForCity("Atlantis")).toBe("");
   });
@@ -47,6 +53,9 @@ describe("formDatasets - pak-geodata cities, provinces, and country", () => {
 
     const khi = searchSimilarItems("khi", CITIES);
     expect(khi.some((c) => c.label === "Karachi")).toBe(true);
+
+    const sadik = searchSimilarItems("Sadikabad", CITIES);
+    expect(sadik[0]?.label).toBe("Sadiqabad");
   });
 
   it("finds provinces by acronym or name", () => {
@@ -58,66 +67,89 @@ describe("formDatasets - pak-geodata cities, provinces, and country", () => {
   });
 });
 
-describe("formDatasets - diversified institutions & branches", () => {
-  it("includes schools, colleges, and universities merged from partner list and major institutions", () => {
+describe("formDatasets - pak-geodata@0.12.0 institutions, branches, and multi-alias search", () => {
+  it("loads schools, colleges, and universities from pak-geodata/institutions", () => {
+    expect(INSTITUTION_ENTRIES.length).toBeGreaterThanOrEqual(400);
     const categories = new Set(INSTITUTION_ENTRIES.map((e) => e.category));
     expect(categories).toEqual(new Set(["school", "college", "university"]));
 
     expect(findInstitutionByLabel("Beaconhouse School System")?.category).toBe("school");
     expect(findInstitutionByLabel("Beaconhouse College Programme")?.category).toBe("college");
-    expect(findInstitutionByLabel("Lahore University of Management Sciences (LUMS)")?.category).toBe("university");
-    // Merged major universities from previous dataset & volunteer registrations remain available
-    expect(findInstitutionByLabel("University of Engineering and Technology (UET)")?.category).toBe("university");
-    expect(findInstitutionByLabel("Aga Khan University (AKU)")?.category).toBe("university");
-    expect(findInstitutionByLabel("Sindh Madressatul Islam University (SMIU)")?.category).toBe("university");
+    expect(findInstitutionByLabel("Lahore University of Management Sciences")?.category).toBe("university");
+    expect(findInstitutionByLabel("University of Engineering and Technology, Lahore")?.category).toBe("university");
+    expect(findInstitutionByLabel("Aga Khan University")?.category).toBe("university");
+    expect(findInstitutionByLabel("Sindh Madressatul Islam University")?.category).toBe("university");
     expect(findInstitutionByLabel("Jinnah University for Women")?.category).toBe("university");
     expect(findInstitutionByLabel("Ziauddin University")?.category).toBe("university");
+    expect(findInstitutionByLabel("Lahore College for Women University")?.category).toBe("university");
+    expect(findInstitutionByLabel("University of Home Economics, Lahore")?.category).toBe("university");
   });
 
-  it("exposes branches for multi-branch schools, colleges, and universities", () => {
+  it("exposes branches (with aliases) for multi-branch schools, colleges, and universities", () => {
     const bssBranches = getInstitutionBranches("Beaconhouse School System");
-    expect(bssBranches.length).toBeGreaterThanOrEqual(80);
-    expect(bssBranches.some((b) => b.label === "Johar Town Boys' Campus")).toBe(true);
+    expect(bssBranches.length).toBeGreaterThanOrEqual(30);
+    expect(bssBranches.some((b) => b.label === "Johar Town Campus, Lahore")).toBe(true);
 
     const tcsBranches = getInstitutionBranches("The City School");
-    expect(tcsBranches.some((b) => b.label === "PAF Campus")).toBe(true);
-    expect(tcsBranches.some((b) => b.label === "PAF Campus (A-Level)")).toBe(false);
+    const paf = tcsBranches.find((b) => b.label === "PAF Campus, Karachi");
+    expect(paf).toBeDefined();
+    expect(paf?.aliases).toContain("PAF Chapter");
+    // Searching branches by alias (e.g. "PAF Chapter") resolves PAF Campus, Karachi
+    const pafMatches = searchSimilarItems("PAF Chapter", tcsBranches);
+    expect(pafMatches[0]?.label).toBe("PAF Campus, Karachi");
 
     const lgsBranches = getInstitutionBranches("Lahore Grammar School");
-    expect(lgsBranches.some((b) => b.label === "Gulberg Campus (55 Main)")).toBe(true);
+    expect(lgsBranches.some((b) => b.label === "55 Main Gulberg, Lahore")).toBe(true);
 
     const bcpBranches = getInstitutionBranches("Beaconhouse College Programme");
-    expect(bcpBranches.some((b) => b.label === "Gulberg Campus")).toBe(true);
+    expect(bcpBranches.some((b) => b.label === "Gulberg Campus, Lahore")).toBe(true);
 
-    const nustBranches = getInstitutionBranches("National University of Sciences and Technology (NUST)");
-    expect(nustBranches.some((b) => b.label === "H-12 Campus (Main Campus)")).toBe(true);
+    const nustBranches = getInstitutionBranches("National University of Sciences and Technology");
+    expect(nustBranches.some((b) => b.label === "H-12 Main Campus, Islamabad")).toBe(true);
 
-    expect(getInstitutionBranches("Lahore University of Management Sciences (LUMS)")).toEqual([]);
+    const smiuBranches = getInstitutionBranches("Sindh Madressatul Islam University");
+    expect(smiuBranches.length).toBeGreaterThanOrEqual(2);
+
+    expect(getInstitutionBranches("Lahore University of Management Sciences")).toEqual([]);
   });
 
-  it("finds schools, colleges, and universities by abbreviation / alias", () => {
-    const lums = searchSimilarItems("LUMS", INSTITUTIONS);
-    expect(lums[0].label).toContain("Lahore University of Management Sciences");
+  it("matches institutions via multiple aliases, acronyms, branch aliases, and spelling typos", () => {
+    // Acronym / alias lookups
+    expect(searchInstitutionItems("smiu")[0]?.label).toBe("Sindh Madressatul Islam University");
+    expect(searchInstitutionItems("SMIU")[0]?.label).toBe("Sindh Madressatul Islam University");
+    expect(searchInstitutionItems("LUMS")[0]?.label).toBe("Lahore University of Management Sciences");
+    expect(searchInstitutionItems("FAST")[0]?.label).toBe(
+      "National University of Computer and Emerging Sciences",
+    );
+    expect(searchInstitutionItems("FAST-NUCES")[0]?.label).toBe(
+      "National University of Computer and Emerging Sciences",
+    );
+    expect(searchInstitutionItems("LCWU")[0]?.label).toBe("Lahore College for Women University");
+    expect(searchInstitutionItems("Lahore College of Women")[0]?.label).toBe(
+      "Lahore College for Women University",
+    );
+    expect(searchInstitutionItems("UHE")[0]?.label).toBe("University of Home Economics, Lahore");
+    expect(searchInstitutionItems("University of Home Economics")[0]?.label).toBe(
+      "University of Home Economics, Lahore",
+    );
+    expect(searchInstitutionItems("LGS")[0]?.label).toBe("Lahore Grammar School");
+    expect(searchInstitutionItems("BSS")[0]?.label).toBe("Beaconhouse School System");
+    expect(searchInstitutionItems("BCP")[0]?.label).toBe("Beaconhouse College Programme");
+    expect(searchInstitutionItems("TCS")[0]?.label).toBe("The City School");
+    expect(searchInstitutionItems("BULC")[0]?.label).toBe("Bahria University");
 
-    const fast = searchSimilarItems("FAST", INSTITUTIONS);
-    expect(fast.some((i) => i.label.includes("FAST"))).toBe(true);
+    // Branch alias lookup resolves parent institution
+    expect(searchInstitutionItems("PAF Chapter")[0]?.label).toBe("The City School");
 
-    const pu = searchSimilarItems("Punjab University", INSTITUTIONS);
-    expect(pu[0].label).toBe("University of the Punjab (PU)");
-
-    const lgs = searchSimilarItems("LGS", INSTITUTIONS);
-    expect(lgs[0].label).toBe("Lahore Grammar School");
-
-    const bss = searchSimilarItems("BSS", INSTITUTIONS);
-    expect(bss[0].label).toBe("Beaconhouse School System");
-
-    const bcp = searchSimilarItems("BCP", INSTITUTIONS);
-    expect(bcp[0].label).toBe("Beaconhouse College Programme");
+    // Multi-word spelling typos resolve accurately
+    expect(searchInstitutionItems("sindh madarsatui islam university")[0]?.label).toBe(
+      "Sindh Madressatul Islam University",
+    );
   });
 
   it("formats institution and optional branch for display", () => {
-    expect(formatInstitutionDisplay("Beaconhouse School System", "Johar Town Boys' Campus")).toBe(
-      "Beaconhouse School System — Johar Town Boys' Campus",
+    expect(formatInstitutionDisplay("Beaconhouse School System", "Johar Town Campus, Lahore")).toBe(
+      "Beaconhouse School System — Johar Town Campus, Lahore",
     );
     expect(formatInstitutionDisplay("LUMS", null)).toBe("LUMS");
     expect(formatInstitutionDisplay("LUMS", "")).toBe("LUMS");
@@ -126,5 +158,6 @@ describe("formDatasets - diversified institutions & branches", () => {
   it("returns empty array when query is blank", () => {
     expect(searchSimilarItems("", CITIES)).toEqual([]);
     expect(searchSimilarItems("   ", INSTITUTIONS)).toEqual([]);
+    expect(searchInstitutionItems("   ")).toEqual([]);
   });
 });
