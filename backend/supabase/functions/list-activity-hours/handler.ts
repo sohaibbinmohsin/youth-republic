@@ -27,7 +27,9 @@ export interface ActivityListRow {
   hoursSubmitted: number;
   hoursVerified: number | null;
   verificationStatus: string;
+  note?: string | null;
   adminNotes: string | null;
+  photoAttachmentIds?: string[];
   volunteerId?: string | null;
   volunteerEmail?: string | null;
   volunteerCity?: string | null;
@@ -99,7 +101,7 @@ export async function listActivityHours(
   let query = supabase
     .from("activity_hours")
     .select(
-      "id, role, activity_date, hours_submitted, hours_verified, verification_status, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
+      "id, role, activity_date, hours_submitted, hours_verified, verification_status, note, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
       { count: "exact" },
     )
     .eq("organization_id", input.organizationId);
@@ -109,6 +111,24 @@ export async function listActivityHours(
 
   const { data, error, count } = await query.order("activity_date", { ascending: true }).range(offset, offset + limit - 1);
   if (error) throw error;
+
+  const rowIds = (data ?? []).map((r) => r.id as string);
+  const photosByHour = new Map<string, string[]>();
+  if (rowIds.length > 0) {
+    const { data: photoRows } = await supabase
+      .from("attachments")
+      .select("id, owner_id")
+      .eq("domain", "session_photo")
+      .eq("owner_type", "activity_hours")
+      .eq("status", "ready")
+      .in("owner_id", rowIds);
+    for (const att of photoRows ?? []) {
+      const ownerId = att.owner_id as string;
+      const list = photosByHour.get(ownerId) ?? [];
+      list.push(att.id as string);
+      photosByHour.set(ownerId, list);
+    }
+  }
 
   return {
     activity: (data ?? []).map((r) => {
@@ -130,7 +150,9 @@ export async function listActivityHours(
         hoursSubmitted: r.hours_submitted as number,
         hoursVerified: r.hours_verified as number | null,
         verificationStatus: r.verification_status as string,
+        note: (r.note as string | null) ?? null,
         adminNotes: r.admin_notes as string | null,
+        photoAttachmentIds: photosByHour.get(r.id as string) ?? [],
       };
     }),
     total: count ?? 0,
