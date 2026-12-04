@@ -29,6 +29,8 @@ export async function handler(req: Request): Promise<Response> {
     const status = message === "unauthorized"
       ? 401
       : [
+          "invalid_city",
+          "invalid_institution",
           "minor_consent_required",
           "b_form_required_for_minor",
           "b_form_not_allowed_for_adult",
@@ -40,7 +42,16 @@ export async function handler(req: Request): Promise<Response> {
         ].includes(message)
       ? 422
       : 400;
-    return new Response(JSON.stringify({ error: message }), { status, headers: corsHeaders });
+    const fieldErrors: Record<string, string> = {};
+    if (message === "invalid_city") {
+      fieldErrors.city = "Please select a city from the list.";
+    } else if (message === "invalid_institution") {
+      fieldErrors.institution = "Institution is required.";
+    }
+    const body = Object.keys(fieldErrors).length > 0
+      ? { error: message, fieldErrors }
+      : { error: message };
+    return new Response(JSON.stringify(body), { status, headers: corsHeaders });
   }
 }
 

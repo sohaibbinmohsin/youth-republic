@@ -1589,6 +1589,45 @@ fieldset > legend { font-size: .85rem; font-weight: 500; margin-bottom: .45rem; 
   color: var(--ink-2);
   margin-top: 0.1rem;
 }
+.autocomplete-empty {
+  padding: 0.55rem 0.85rem;
+  font-size: 0.82rem;
+  color: var(--ink-2);
+}
+.autocomplete-item--other {
+  border-top: 1px solid var(--line);
+  margin-top: 0.2rem;
+  padding-top: 0.55rem;
+}
+.autocomplete-item--other .autocomplete-item__main {
+  color: var(--blue);
+  font-weight: 600;
+}
+.field-label-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.field-mode-toggle {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--blue);
+  cursor: pointer;
+  text-decoration: underline;
+}
+.field-mode-toggle:hover {
+  opacity: 0.8;
+}
+input.input-readonly,
+.field input[readonly] {
+  background-color: var(--bg-2, #F8F8F7);
+  color: var(--ink-2);
+  cursor: not-allowed;
+}
 
 /* Custom Dropdown / Select Card */
 .custom-select-wrap {

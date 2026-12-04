@@ -57,12 +57,12 @@ export async function exportVolunteersCsv(
 
   const volunteerIds = await resolveOrgVolunteerIds(supabase, organizationId);
 
-  const header = "volunteer_code,full_name,email,phone,city,province,institution,status";
+  const header = "volunteer_code,full_name,email,phone,city,province,institution,institution_branch,status";
   if (volunteerIds.length === 0) return header + "\n";
 
   const { data: rows, error } = await supabase
     .from("volunteers")
-    .select("volunteer_code, full_name, email, phone, city, province, institution, status")
+    .select("volunteer_code, full_name, email, phone, city, province, institution, institution_branch, status")
     .in("id", volunteerIds)
     .order("full_name", { ascending: true });
   if (error) throw error;
@@ -76,6 +76,7 @@ export async function exportVolunteersCsv(
       csvEscape(String(v.city ?? "")),
       csvEscape(String(v.province ?? "")),
       csvEscape(String(v.institution ?? "")),
+      csvEscape(String(v.institution_branch ?? "")),
       csvEscape(String(v.status ?? "")),
     ].join(",");
   });

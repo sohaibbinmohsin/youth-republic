@@ -1,6 +1,39 @@
 /**
- * Curated datasets and similarity search functions for Institution, City, Province, and Country.
+ * Curated datasets and similarity search functions for City, Province, Country,
+ * and Educational Institutions (schools, colleges, universities + branches).
+ *
+ * City, Province, and Educational Institution data are powered directly by `pak-geodata`.
  */
+
+import {
+  getAllCities,
+  getAllProvinces,
+  getCityById,
+  getProvinceById,
+  CITY_COLLOQUIAL_ALIASES,
+} from "pak-geodata";
+import {
+  getAllInstitutions,
+  searchInstitutions,
+  type InstitutionCategory,
+  type PakistanInstitution,
+} from "pak-geodata/institutions";
+
+export type { InstitutionCategory, PakistanInstitution };
+
+export interface InstitutionEntry {
+  id: string;
+  label: string;
+  category: InstitutionCategory;
+  aliases?: string[];
+  branches?: string[];
+}
+
+export const INSTITUTION_CATEGORY_LABELS: Record<InstitutionCategory, string> = {
+  school: "School",
+  college: "College",
+  university: "University",
+};
 
 export interface AutocompleteItem {
   id: string;
@@ -9,186 +42,233 @@ export interface AutocompleteItem {
   aliases?: string[];
 }
 
-export const PAKISTAN_PROVINCES: AutocompleteItem[] = [
-  { id: "punjab", label: "Punjab" },
-  { id: "sindh", label: "Sindh" },
-  { id: "khyber_pakhtunkhwa", label: "Khyber Pakhtunkhwa", aliases: ["KPK", "KP"] },
-  { id: "balochistan", label: "Balochistan", aliases: ["Baluchistan"] },
-  { id: "islamabad", label: "Islamabad Capital Territory", aliases: ["ICT", "Islamabad"] },
-  { id: "gilgit_baltistan", label: "Gilgit-Baltistan", aliases: ["GB"] },
-  { id: "azad_kashmir", label: "Azad Jammu and Kashmir", aliases: ["AJK", "Azad Kashmir"] },
-];
+export const FIXED_COUNTRY = "Pakistan" as const;
 
 export const COUNTRIES: AutocompleteItem[] = [
-  { id: "pk", label: "Pakistan" },
-  { id: "ae", label: "United Arab Emirates", aliases: ["UAE", "Dubai", "Abu Dhabi"] },
-  { id: "sa", label: "Saudi Arabia", aliases: ["KSA"] },
-  { id: "uk", label: "United Kingdom", aliases: ["UK", "Britain", "England", "Scotland", "Wales"] },
-  { id: "us", label: "United States", aliases: ["USA", "America"] },
-  { id: "ca", label: "Canada" },
-  { id: "au", label: "Australia" },
-  { id: "qa", label: "Qatar" },
-  { id: "om", label: "Oman" },
-  { id: "kw", label: "Kuwait" },
-  { id: "bh", label: "Bahrain" },
-  { id: "my", label: "Malaysia" },
-  { id: "sg", label: "Singapore" },
-  { id: "tr", label: "Turkey", aliases: ["Türkiye"] },
-  { id: "de", label: "Germany" },
-  { id: "fr", label: "France" },
-  { id: "it", label: "Italy" },
-  { id: "cn", label: "China" },
-  { id: "jp", label: "Japan" },
-  { id: "in", label: "India" },
-  { id: "bd", label: "Bangladesh" },
-  { id: "lk", label: "Sri Lanka" },
-  { id: "nl", label: "Netherlands", aliases: ["Holland"] },
-  { id: "se", label: "Sweden" },
-  { id: "no", label: "Norway" },
-  { id: "ch", label: "Switzerland" },
-  { id: "ie", label: "Ireland" },
-  { id: "nz", label: "New Zealand" },
+  { id: "pk", label: FIXED_COUNTRY },
 ];
 
-export const CITIES: AutocompleteItem[] = [
-  // Major Pakistani Cities
-  { id: "lahore", label: "Lahore", secondary: "Punjab" },
-  { id: "karachi", label: "Karachi", secondary: "Sindh" },
-  { id: "islamabad", label: "Islamabad", secondary: "Federal Capital" },
-  { id: "rawalpindi", label: "Rawalpindi", secondary: "Punjab" },
-  { id: "faisalabad", label: "Faisalabad", secondary: "Punjab", aliases: ["Lyallpur"] },
-  { id: "multan", label: "Multan", secondary: "Punjab" },
-  { id: "peshawar", label: "Peshawar", secondary: "Khyber Pakhtunkhwa" },
-  { id: "quetta", label: "Quetta", secondary: "Balochistan" },
-  { id: "sialkot", label: "Sialkot", secondary: "Punjab" },
-  { id: "gujranwala", label: "Gujranwala", secondary: "Punjab" },
-  { id: "hyderabad", label: "Hyderabad", secondary: "Sindh" },
-  { id: "abbottabad", label: "Abbottabad", secondary: "Khyber Pakhtunkhwa" },
-  { id: "bahawalpur", label: "Bahawalpur", secondary: "Punjab" },
-  { id: "sargodha", label: "Sargodha", secondary: "Punjab" },
-  { id: "sukkur", label: "Sukkur", secondary: "Sindh" },
-  { id: "larkana", label: "Larkana", secondary: "Sindh" },
-  { id: "sheikhupura", label: "Sheikhupura", secondary: "Punjab" },
-  { id: "jhang", label: "Jhang", secondary: "Punjab" },
-  { id: "rahim_yar_khan", label: "Rahim Yar Khan", secondary: "Punjab", aliases: ["RYK"] },
-  { id: "gujrat", label: "Gujrat", secondary: "Punjab" },
-  { id: "mardan", label: "Mardan", secondary: "Khyber Pakhtunkhwa" },
-  { id: "kasur", label: "Kasur", secondary: "Punjab" },
-  { id: "sahiwal", label: "Sahiwal", secondary: "Punjab", aliases: ["Montgomery"] },
-  { id: "okara", label: "Okara", secondary: "Punjab" },
-  { id: "wah_cantt", label: "Wah Cantt", secondary: "Punjab", aliases: ["Wah"] },
-  { id: "dera_ghazi_khan", label: "Dera Ghazi Khan", secondary: "Punjab", aliases: ["DG Khan"] },
-  { id: "mirpur", label: "Mirpur", secondary: "Azad Kashmir" },
-  { id: "muzaffarabad", label: "Muzaffarabad", secondary: "Azad Kashmir" },
-  { id: "gilgit", label: "Gilgit", secondary: "Gilgit-Baltistan" },
-  { id: "skardu", label: "Skardu", secondary: "Gilgit-Baltistan" },
-  { id: "gwadar", label: "Gwadar", secondary: "Balochistan" },
-  { id: "turbat", label: "Turbat", secondary: "Balochistan" },
-  { id: "khuzdar", label: "Khuzdar", secondary: "Balochistan" },
-  { id: "swat", label: "Swat", secondary: "Khyber Pakhtunkhwa", aliases: ["Mingora"] },
-  { id: "dera_ismail_khan", label: "Dera Ismail Khan", secondary: "Khyber Pakhtunkhwa", aliases: ["DI Khan"] },
-  { id: "kohat", label: "Kohat", secondary: "Khyber Pakhtunkhwa" },
-  { id: "bannu", label: "Bannu", secondary: "Khyber Pakhtunkhwa" },
-  { id: "chiniot", label: "Chiniot", secondary: "Punjab" },
-  { id: "kamoke", label: "Kamoke", secondary: "Punjab" },
-  { id: "hafizabad", label: "Hafizabad", secondary: "Punjab" },
-  { id: "burewala", label: "Burewala", secondary: "Punjab" },
-  { id: "khanewal", label: "Khanewal", secondary: "Punjab" },
-  { id: "muzaffargarh", label: "Muzaffargarh", secondary: "Punjab" },
-  { id: "mandi_bahauddin", label: "Mandi Bahauddin", secondary: "Punjab" },
-  { id: "jhelum", label: "Jhelum", secondary: "Punjab" },
-  { id: "chakwal", label: "Chakwal", secondary: "Punjab" },
-  { id: "attock", label: "Attock", secondary: "Punjab" },
-  { id: "vehari", label: "Vehari", secondary: "Punjab" },
-  { id: "nawabshah", label: "Nawabshah", secondary: "Sindh", aliases: ["Shaheed Benazirabad"] },
-  { id: "mirpur_khas", label: "Mirpur Khas", secondary: "Sindh" },
-  { id: "jacobabad", label: "Jacobabad", secondary: "Sindh" },
-  { id: "shikarpur", label: "Shikarpur", secondary: "Sindh" },
-  { id: "khairpur", label: "Khairpur", secondary: "Sindh" },
-  // Major International Hubs
-  { id: "dubai", label: "Dubai", secondary: "UAE" },
-  { id: "abu_dhabi", label: "Abu Dhabi", secondary: "UAE" },
-  { id: "riyadh", label: "Riyadh", secondary: "Saudi Arabia" },
-  { id: "jeddah", label: "Jeddah", secondary: "Saudi Arabia" },
-  { id: "doha", label: "Doha", secondary: "Qatar" },
-  { id: "london", label: "London", secondary: "UK" },
-  { id: "new_york", label: "New York", secondary: "USA" },
-  { id: "toronto", label: "Toronto", secondary: "Canada" },
-];
+const PROVINCE_SUPPLEMENTAL_ALIASES: Record<string, string[]> = {
+  kpk: ["KPK", "KP"],
+  balochistan: ["Baluchistan"],
+  "islamabad-ict": ["ICT", "Islamabad", "Federal Capital"],
+  "gilgit-baltistan": ["GB"],
+  ajk: ["AJK", "Azad Kashmir"],
+};
 
-export const INSTITUTIONS: AutocompleteItem[] = [
-  // Top Pakistani Universities & Higher Education
-  { id: "pu", label: "University of the Punjab", secondary: "Lahore", aliases: ["Punjab University", "PU", "PUCIT"] },
-  { id: "lums", label: "Lahore University of Management Sciences", secondary: "Lahore", aliases: ["LUMS"] },
-  { id: "nust", label: "National University of Sciences and Technology", secondary: "Islamabad", aliases: ["NUST", "SEECS", "SMME", "NBS"] },
-  { id: "fast_isb", label: "FAST National University of Computer and Emerging Sciences", secondary: "Islamabad", aliases: ["FAST", "FAST NUCES", "NUCES", "FAST Islamabad"] },
-  { id: "fast_lhr", label: "FAST National University of Computer and Emerging Sciences", secondary: "Lahore", aliases: ["FAST Lahore", "FAST CFD", "FAST-NU"] },
-  { id: "fast_khi", label: "FAST National University of Computer and Emerging Sciences", secondary: "Karachi", aliases: ["FAST Karachi"] },
-  { id: "giki", label: "Ghulam Ishaq Khan Institute of Engineering Sciences and Technology", secondary: "Topi, Swabi", aliases: ["GIKI", "GIK Institute"] },
-  { id: "iba_khi", label: "Institute of Business Administration", secondary: "Karachi", aliases: ["IBA", "IBA Karachi"] },
-  { id: "iba_suk", label: "Sukkur IBA University", secondary: "Sukkur", aliases: ["Sukkur IBA", "SIBA"] },
-  { id: "comsats_isb", label: "COMSATS University Islamabad", secondary: "Islamabad", aliases: ["COMSATS", "CUI"] },
-  { id: "comsats_lhr", label: "COMSATS University Lahore", secondary: "Lahore", aliases: ["COMSATS Lahore"] },
-  { id: "uet_lhr", label: "University of Engineering and Technology", secondary: "Lahore", aliases: ["UET", "UET Lahore"] },
-  { id: "uet_psh", label: "University of Engineering and Technology", secondary: "Peshawar", aliases: ["UET Peshawar"] },
-  { id: "uet_tax", label: "University of Engineering and Technology", secondary: "Taxila", aliases: ["UET Taxila"] },
-  { id: "ned", label: "NED University of Engineering and Technology", secondary: "Karachi", aliases: ["NED", "NED University"] },
-  { id: "qau", label: "Quaid-i-Azam University", secondary: "Islamabad", aliases: ["QAU", "Quaid e Azam University"] },
-  { id: "aku", label: "Aga Khan University", secondary: "Karachi", aliases: ["AKU", "Aga Khan"] },
-  { id: "itu", label: "Information Technology University", secondary: "Lahore", aliases: ["ITU", "ITU Lahore"] },
-  { id: "uok", label: "University of Karachi", secondary: "Karachi", aliases: ["KU", "Karachi University", "UoK"] },
-  { id: "uop", label: "University of Peshawar", secondary: "Peshawar", aliases: ["UoP", "Peshawar University"] },
-  { id: "uob", label: "University of Balochistan", secondary: "Quetta", aliases: ["UoB"] },
-  { id: "kemu", label: "King Edward Medical University", secondary: "Lahore", aliases: ["KEMU", "King Edward"] },
-  { id: "aimc", label: "Allama Iqbal Medical College", secondary: "Lahore", aliases: ["AIMC"] },
-  { id: "fjmu", label: "Fatima Jinnah Medical University", secondary: "Lahore", aliases: ["FJMU"] },
-  { id: "rmu", label: "Rawalpindi Medical University", secondary: "Rawalpindi", aliases: ["RMU", "RMC"] },
-  { id: "duhs", label: "Dow University of Health Sciences", secondary: "Karachi", aliases: ["DUHS", "Dow Medical"] },
-  { id: "kinnaird", label: "Kinnaird College for Women", secondary: "Lahore", aliases: ["Kinnaird", "KC"] },
-  { id: "lse", label: "Lahore School of Economics", secondary: "Lahore", aliases: ["LSE"] },
-  { id: "habib", label: "Habib University", secondary: "Karachi", aliases: ["Habib", "HU"] },
-  { id: "bnu", label: "Beaconhouse National University", secondary: "Lahore", aliases: ["BNU"] },
-  { id: "fccu", label: "Forman Christian College University", secondary: "Lahore", aliases: ["FCCU", "FC College"] },
-  { id: "gcu_lhr", label: "Government College University", secondary: "Lahore", aliases: ["GCU", "GCU Lahore", "GC University"] },
-  { id: "gcu_fsd", label: "Government College University Faisalabad", secondary: "Faisalabad", aliases: ["GCUF"] },
-  { id: "nca", label: "National College of Arts", secondary: "Lahore", aliases: ["NCA"] },
-  { id: "pieas", label: "Pakistan Institute of Engineering and Applied Sciences", secondary: "Islamabad", aliases: ["PIEAS"] },
-  { id: "bahria", label: "Bahria University", secondary: "Islamabad / Karachi / Lahore", aliases: ["BU", "Bahria"] },
-  { id: "air", label: "Air University", secondary: "Islamabad", aliases: ["AU", "Air"] },
-  { id: "szabist", label: "SZABIST University", secondary: "Karachi / Islamabad", aliases: ["SZABIST"] },
-  { id: "ucp", label: "University of Central Punjab", secondary: "Lahore", aliases: ["UCP"] },
-  { id: "umt", label: "University of Management and Technology", secondary: "Lahore", aliases: ["UMT"] },
-  { id: "uol", label: "The University of Lahore", secondary: "Lahore", aliases: ["UOL", "Univ of Lahore"] },
-  { id: "riphah", label: "Riphah International University", secondary: "Islamabad / Lahore", aliases: ["Riphah"] },
-  { id: "superior", label: "The Superior University", secondary: "Lahore", aliases: ["Superior"] },
-  { id: "iqra", label: "Iqra University", secondary: "Karachi / Islamabad", aliases: ["IU", "Iqra"] },
-  { id: "nueml", label: "National University of Modern Languages", secondary: "Islamabad", aliases: ["NUML"] },
-  { id: "aiou", label: "Allama Iqbal Open University", secondary: "Islamabad", aliases: ["AIOU"] },
-  { id: "iub", label: "The Islamia University of Bahawalpur", secondary: "Bahawalpur", aliases: ["IUB"] },
-  { id: "bzu", label: "Bahauddin Zakariya University", secondary: "Multan", aliases: ["BZU"] },
-  { id: "uaf", label: "University of Agriculture Faisalabad", secondary: "Faisalabad", aliases: ["UAF"] },
-  { id: "pmas", label: "Pir Mehr Ali Shah Arid Agriculture University", secondary: "Rawalpindi", aliases: ["Arid Agriculture", "PMAS"] },
-  { id: "kust", label: "Kohat University of Science and Technology", secondary: "Kohat", aliases: ["KUST"] },
-  { id: "ustb", label: "University of Science and Technology Bannu", secondary: "Bannu", aliases: ["USTB"] },
-  { id: "buitems", label: "Balochistan University of Information Technology, Engineering and Management Sciences", secondary: "Quetta", aliases: ["BUITEMS"] },
-  { id: "kiu", label: "Karakoram International University", secondary: "Gilgit", aliases: ["KIU"] },
-  { id: "must", label: "Mirpur University of Science and Technology", secondary: "Mirpur AJK", aliases: ["MUST"] },
-  { id: "ajku", label: "University of Azad Jammu and Kashmir", secondary: "Muzaffarabad", aliases: ["UAJK", "AJKU"] },
-  { id: "roots", label: "Roots Millennium / IVY College", secondary: "Pakistan", aliases: ["Roots", "IVY"] },
-  { id: "tmuc", label: "The Millennium Universal College", secondary: "Pakistan", aliases: ["TMUC"] },
-  { id: "tns", label: "TNS Beaconhouse / Beaconhouse School System", secondary: "Pakistan", aliases: ["Beaconhouse", "BSS"] },
-  { id: "lgs", label: "Lahore Grammar School", secondary: "Pakistan", aliases: ["LGS"] },
-  { id: "froebels", label: "Froebel's International School", secondary: "Pakistan", aliases: ["Froebels"] },
-  { id: "aitchison", label: "Aitchison College", secondary: "Lahore", aliases: ["Aitchison"] },
-  { id: "karachi_grammar", label: "Karachi Grammar School", secondary: "Karachi", aliases: ["KGS"] },
+export const PAKISTAN_PROVINCES: AutocompleteItem[] = getAllProvinces().map((p) => ({
+  id: p.id,
+  label: p.name,
+  aliases: [
+    ...(p.urduName ? [p.urduName] : []),
+    ...(PROVINCE_SUPPLEMENTAL_ALIASES[p.id] ?? []),
+  ],
+}));
+
+const CITY_SUPPLEMENTAL_ALIASES: Record<string, string[]> = {
+  "rahim-yar-khan": ["RYK"],
+  "dera-ghazi-khan": ["DG Khan"],
+  "dera-ismail-khan": ["DI Khan"],
+  mingora: ["Swat"],
+  "wah-cantt": ["Wah"],
+  sahiwal: ["Montgomery"],
+  nawabshah: ["Shaheed Benazirabad"],
+  "mandi-bahauddin": ["MB Din"],
+  "karimabad-hunza": ["Hunza"],
+  "aliabad-hunza": ["Hunza"],
+  sadiqabad: ["Sadikabad"],
+};
+
+const FEATURED_CITY_IDS = [
+  "lahore",
+  "karachi",
+  "islamabad",
+  "rawalpindi",
+  "faisalabad",
+  "multan",
+  "peshawar",
+  "quetta",
+  "gujranwala",
+  "hyderabad",
+  "sialkot",
+  "bahawalpur",
+  "sargodha",
+  "sukkur",
+  "abbottabad",
 ];
+const featuredCityRank = new Map(FEATURED_CITY_IDS.map((id, idx) => [id, idx]));
+
+export const CITIES: AutocompleteItem[] = getAllCities()
+  .map((c) => {
+    const provinceName = getProvinceById(c.provinceId)?.name ?? "";
+    const aliases = Array.from(
+      new Set([
+        ...(CITY_COLLOQUIAL_ALIASES[c.id] ?? []),
+        ...(CITY_SUPPLEMENTAL_ALIASES[c.id] ?? []),
+        ...(c.urduName ? [c.urduName] : []),
+      ]),
+    );
+    return {
+      id: c.id,
+      label: c.name,
+      secondary: provinceName,
+      ...(aliases.length > 0 ? { aliases } : {}),
+    };
+  })
+  .sort((a, b) => {
+    const ra = featuredCityRank.get(a.id);
+    const rb = featuredCityRank.get(b.id);
+    if (ra !== undefined || rb !== undefined) {
+      return (ra ?? Number.MAX_SAFE_INTEGER) - (rb ?? Number.MAX_SAFE_INTEGER);
+    }
+    return a.label.localeCompare(b.label);
+  });
+
+const CITY_BY_KEY = new Map<string, AutocompleteItem>();
+for (const city of CITIES) {
+  CITY_BY_KEY.set(city.id.toLowerCase(), city);
+  CITY_BY_KEY.set(city.label.toLowerCase(), city);
+}
 
 /**
- * Searches and ranks items based on query similarity.
+ * Resolves a city string (canonical name or slug, case-insensitive) to its
+ * canonical `pak-geodata` item, or `null` if not in the verified list.
+ */
+export function findCanonicalCity(value: string | null | undefined): AutocompleteItem | null {
+  if (!value) return null;
+  const key = value.trim().toLowerCase();
+  if (!key) return null;
+  return CITY_BY_KEY.get(key) ?? null;
+}
+
+/** Returns true when `value` matches a verified `pak-geodata` city. */
+export function isCanonicalCity(value: string | null | undefined): boolean {
+  return findCanonicalCity(value) !== null;
+}
+
+/** Returns the canonical province name for a verified `pak-geodata` city, or `""`. */
+export function getProvinceForCity(cityName: string | null | undefined): string {
+  return findCanonicalCity(cityName)?.secondary ?? "";
+}
+
+const RAW_INSTITUTIONS: PakistanInstitution[] = getAllInstitutions();
+
+function formatInstitutionSecondary(inst: PakistanInstitution): string {
+  const categoryLabel = INSTITUTION_CATEGORY_LABELS[inst.category];
+  const shortAlias = inst.aliases.find(
+    (a) => a.length <= 16 && a.toLowerCase() !== inst.name.toLowerCase(),
+  );
+  return shortAlias ? `${categoryLabel} · ${shortAlias}` : categoryLabel;
+}
+
+function toInstitutionAutocompleteItem(inst: PakistanInstitution): AutocompleteItem {
+  const aliases = Array.from(new Set(inst.aliases.filter(Boolean)));
+  return {
+    id: inst.id,
+    label: inst.name,
+    secondary: formatInstitutionSecondary(inst),
+    ...(aliases.length > 0 ? { aliases } : {}),
+  };
+}
+
+export const INSTITUTION_ENTRIES: InstitutionEntry[] = RAW_INSTITUTIONS.map((inst) => ({
+  id: inst.id,
+  label: inst.name,
+  category: inst.category,
+  ...(inst.aliases.length > 0 ? { aliases: [...inst.aliases] } : {}),
+  ...(inst.branches.length > 0 ? { branches: inst.branches.map((b) => b.name) } : {}),
+}));
+
+export const INSTITUTIONS: AutocompleteItem[] = RAW_INSTITUTIONS.map(toInstitutionAutocompleteItem);
+
+const INSTITUTION_ITEM_BY_ID = new Map<string, AutocompleteItem>();
+const RAW_INSTITUTION_BY_LABEL = new Map<string, PakistanInstitution>();
+const INSTITUTION_ENTRY_BY_LABEL = new Map<string, InstitutionEntry>();
+
+for (let i = 0; i < RAW_INSTITUTIONS.length; i++) {
+  const raw = RAW_INSTITUTIONS[i];
+  const item = INSTITUTIONS[i];
+  const entry = INSTITUTION_ENTRIES[i];
+  INSTITUTION_ITEM_BY_ID.set(raw.id.toLowerCase(), item);
+  RAW_INSTITUTION_BY_LABEL.set(raw.name.toLowerCase(), raw);
+  INSTITUTION_ENTRY_BY_LABEL.set(raw.name.toLowerCase(), entry);
+}
+
+/** Finds a catalog institution by exact canonical label (case-insensitive). */
+export function findInstitutionByLabel(label: string | null | undefined): InstitutionEntry | undefined {
+  if (!label) return undefined;
+  return INSTITUTION_ENTRY_BY_LABEL.get(label.trim().toLowerCase());
+}
+
+/** Returns the branch/campus options (with aliases & city context) for an institution, or `[]` if it has none. */
+export function getInstitutionBranches(institutionLabel: string | null | undefined): AutocompleteItem[] {
+  if (!institutionLabel) return [];
+  const raw = RAW_INSTITUTION_BY_LABEL.get(institutionLabel.trim().toLowerCase());
+  if (!raw || raw.branches.length === 0) return [];
+
+  return raw.branches.map((branch) => {
+    const cityName = getCityById(branch.cityId)?.name ?? "";
+    const nameLower = branch.name.toLowerCase();
+    const aliases = Array.from(
+      new Set([
+        ...branch.aliases,
+        ...(cityName && !nameLower.includes(cityName.toLowerCase()) ? [cityName] : []),
+      ]),
+    );
+
+    const primaryAlias = branch.aliases.find(
+      (a) => a.toLowerCase() !== nameLower && a.length <= 24,
+    );
+    const secondary = primaryAlias ?? (cityName && !nameLower.includes(cityName.toLowerCase()) ? cityName : undefined);
+
+    return {
+      id: branch.id,
+      label: branch.name,
+      ...(secondary ? { secondary } : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
+    };
+  });
+}
+
+/** Formats an institution and optional branch for display (e.g. headers, admin tables). */
+export function formatInstitutionDisplay(
+  institution: string | null | undefined,
+  branch?: string | null,
+): string {
+  const inst = institution?.trim() ?? "";
+  const br = branch?.trim() ?? "";
+  if (!inst) return "";
+  return br ? `${inst} — ${br}` : inst;
+}
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((t) => t.length > 0);
+}
+
+/**
+ * Searches verified Pakistani educational institutions directly via
+ * `pak-geodata/institutions`'s multi-alias, branch-alias, and token-fuzzy
+ * search engine (e.g. "smiu", "paf chapter", "sindh madarsatui islam university").
+ */
+export function searchInstitutionItems(query: string, limit = 8): AutocompleteItem[] {
+  const trimmed = query.trim();
+  if (!trimmed || limit <= 0) return [];
+
+  return searchInstitutions(trimmed, { limit }).map(
+    (inst) => INSTITUTION_ITEM_BY_ID.get(inst.id.toLowerCase()) ?? toInstitutionAutocompleteItem(inst),
+  );
+}
+
+/**
+ * Searches and ranks items based on query similarity (supports aliases and multi-token matching).
  */
 export function searchSimilarItems(query: string, items: AutocompleteItem[], limit = 6): AutocompleteItem[] {
   const q = query.trim().toLowerCase();
   if (!q) return [];
+  const qTokens = tokenize(q);
 
   const results: { item: AutocompleteItem; score: number }[] = [];
 
@@ -203,7 +283,7 @@ export function searchSimilarItems(query: string, items: AutocompleteItem[], lim
       continue;
     }
 
-    // Alias exact match (e.g. "lums" === "LUMS", "fast" === "FAST")
+    // Alias exact match (e.g. "lums" === "LUMS", "smiu" === "SMIU", "paf chapter" === "PAF Chapter")
     const hasExactAlias = aliases.some((a) => a.toLowerCase() === q);
     if (hasExactAlias) {
       results.push({ item, score: 95 });
@@ -240,11 +320,20 @@ export function searchSimilarItems(query: string, items: AutocompleteItem[], lim
     // Alias contains query
     const aliasContains = aliases.some((a) => a.toLowerCase().includes(q));
     if (aliasContains) {
-      results.push({ item, score: 40 });
+      results.push({ item, score: 45 });
       continue;
     }
 
-    // Secondary matches (e.g. typing "Lahore" matches institutions in Lahore)
+    // Multi-token match across label + aliases + secondary
+    if (qTokens.length >= 2) {
+      const haystack = [labelLower, secondaryLower, ...aliases.map((a) => a.toLowerCase())].join(" ");
+      if (qTokens.every((tok) => haystack.includes(tok))) {
+        results.push({ item, score: 35 });
+        continue;
+      }
+    }
+
+    // Secondary matches (e.g. typing "Punjab" matches cities in Punjab)
     if (secondaryLower && (secondaryLower.startsWith(q) || secondaryLower.includes(q))) {
       results.push({ item, score: 30 });
       continue;

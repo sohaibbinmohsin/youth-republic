@@ -8,10 +8,20 @@ import { registerVolunteer, ValidationError, type RegisterVolunteerPayload } fro
 import { isMinor } from "@/lib/ageUtils";
 import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
-import { INSTITUTIONS, CITIES, PAKISTAN_PROVINCES, COUNTRIES } from "@/lib/formDatasets";
+import {
+  CITIES,
+  FIXED_COUNTRY,
+  findCanonicalCity,
+  findInstitutionByLabel,
+  getProvinceForCity,
+} from "@/lib/formDatasets";
 import { GuardianConsentFields, type GuardianConsentValue } from "./GuardianConsentFields";
 import { DateOfBirthInput } from "./DateOfBirthInput";
 import { AutocompleteInput } from "./AutocompleteInput";
+import {
+  InstitutionBranchFields,
+  validateInstitutionSelection,
+} from "./InstitutionBranchFields";
 import { CnicUploadField } from "./CnicUploadField";
 import { OfficialDocumentHint } from "./OfficialDocumentHint";
 
@@ -25,6 +35,7 @@ type InitialFormKeys =
   | "province"
   | "country"
   | "institution"
+  | "institutionBranch"
   | "degreeProgram"
   | "idDocType"
   | "idDocNumber"
@@ -40,27 +51,15 @@ const initialForm: Record<InitialFormKeys, string> = {
   gender: "",
   city: "",
   province: "",
-  country: "",
+  country: FIXED_COUNTRY,
   institution: "",
+  institutionBranch: "",
   degreeProgram: "",
   idDocType: "cnic",
   idDocNumber: "",
   idDocAttachmentId: "",
   emergencyContactName: "",
   emergencyContactPhone: "",
-};
-
-const MANDATORY_FIELD_LABELS: Record<string, string> = {
-  fullName: "Full name",
-  email: "Email",
-  phone: "Phone",
-  dob: "Date of birth",
-  gender: "Gender",
-  city: "City",
-  province: "Province",
-  country: "Country",
-  institution: "Institution",
-  degreeProgram: "Degree program",
 };
 
 export function RegisterForm({
@@ -70,7 +69,7 @@ export function RegisterForm({
   initialPhone = "",
   initialCity = "",
   initialInstitution = "",
-  initialCountry = "",
+  initialInstitutionBranch = "",
   showCnicUpload = false,
   submitLabel,
   onSuccess,
@@ -82,33 +81,45 @@ export function RegisterForm({
   initialPhone?: string;
   initialCity?: string;
   initialInstitution?: string;
+  initialInstitutionBranch?: string;
   initialCountry?: string;
   showCnicUpload?: boolean;
   submitLabel?: string;
   onSuccess?: () => void;
   onSkip?: () => void;
 }) {
+  const initialCanonicalCity = findCanonicalCity(initialCity);
   const [form, setForm] = useState({
     ...initialForm,
     email: email || "",
     fullName: initialFullName || "",
     phone: initialPhone || "",
-    city: initialCity || "",
+    city: initialCanonicalCity?.label || "",
+    province: initialCanonicalCity?.secondary || "",
+    country: FIXED_COUNTRY,
     institution: initialInstitution || "",
-    country: initialCountry || "",
+    institutionBranch: initialInstitutionBranch || "",
   });
 
+  const [isOtherInstitution, setIsOtherInstitution] = useState(
+    Boolean(initialInstitution.trim() && !findInstitutionByLabel(initialInstitution)),
+  );
+  const [isOtherBranch, setIsOtherBranch] = useState(false);
+
   useEffect(() => {
+    const matchedCity = findCanonicalCity(initialCity);
     setForm((prev) => ({
       ...prev,
       email: email || prev.email,
       fullName: initialFullName || prev.fullName,
       phone: initialPhone || prev.phone,
-      city: initialCity || prev.city,
+      city: matchedCity?.label || prev.city,
+      province: matchedCity?.secondary || prev.province,
+      country: FIXED_COUNTRY,
       institution: initialInstitution || prev.institution,
-      country: initialCountry || prev.country || "",
+      institutionBranch: initialInstitutionBranch || prev.institutionBranch,
     }));
-  }, [email, initialFullName, initialPhone, initialCity, initialInstitution, initialCountry]);
+  }, [email, initialFullName, initialPhone, initialCity, initialInstitution, initialInstitutionBranch]);
 
   const [guardian, setGuardian] = useState<GuardianConsentValue>({
     guardianName: "",
@@ -151,8 +162,7 @@ export function RegisterForm({
     }
   }, [minor]);
 
-  function updateField<K extends keyof typeof form>(key: K, value: string) {
-    setForm((prev) => ({ ...prev, [key]: value }));
+  function clearFieldError(key: string) {
     if (fieldErrors[key]) {
       setFieldErrors((prev) => {
         const next = { ...prev };
@@ -162,6 +172,25 @@ export function RegisterForm({
     }
     if (validationError) {
       setValidationError(null);
+    }
+  }
+
+  function updateField<K extends keyof typeof form>(key: K, value: string) {
+    setForm((prev) => ({ ...prev, [key]: value }));
+    clearFieldError(key);
+  }
+
+  function handleCityChange(val: string) {
+    const matched = findCanonicalCity(val);
+    setForm((prev) => ({
+      ...prev,
+      city: val,
+      province: matched ? matched.secondary ?? "" : "",
+      country: FIXED_COUNTRY,
+    }));
+    clearFieldError("city");
+    if (matched) {
+      clearFieldError("province");
     }
   }
 
@@ -182,10 +211,31 @@ export function RegisterForm({
     checkRequired("emergencyContactPhone", "Emergency contact phone");
     checkRequired("dob", "Date of birth");
     checkRequired("gender", "Gender");
-    checkRequired("institution", "Institution");
-    checkRequired("city", "City");
-    checkRequired("province", "Province");
-    checkRequired("country", "Country");
+
+    const instCheck = validateInstitutionSelection(
+      form.institution,
+      form.institutionBranch,
+      isOtherInstitution,
+      isOtherBranch,
+    );
+    if (instCheck.institutionError) {
+      errors.institution = instCheck.institutionError;
+      missingLabels.push("Institution");
+    }
+    if (instCheck.branchError) {
+      errors.institutionBranch = instCheck.branchError;
+      missingLabels.push("Branch / Campus");
+    }
+
+    const matchedCity = findCanonicalCity(form.city);
+    if (!form.city || form.city.trim() === "") {
+      errors.city = "City is required";
+      missingLabels.push("City");
+    } else if (!matchedCity) {
+      errors.city = "Please select a city from the list";
+      missingLabels.push("City");
+    }
+
     checkRequired("degreeProgram", "Degree program");
 
     if (minor) {
@@ -272,7 +322,7 @@ export function RegisterForm({
       // 2. Fallback: check elements by ID in logical form order
       if (errorsMap) {
         const order = [
-          "fullName", "phone", "email", "dob", "gender", "institution",
+          "fullName", "phone", "email", "dob", "gender", "institution", "institutionBranch",
           "city", "province", "country", "degreeProgram",
           "emergencyContactName", "emergencyContactPhone", "guardianName",
           "guardianContact", "guardianConsent", "idDocNumber", "idDocType", "idDocAttachmentId"
@@ -328,18 +378,24 @@ export function RegisterForm({
         }
       }
 
+      const canonicalCity = findCanonicalCity(form.city);
+      const resolvedCity = canonicalCity?.label ?? form.city.trim();
+      const resolvedProvince = canonicalCity?.secondary ?? getProvinceForCity(resolvedCity);
+
       const emergencyName = form.emergencyContactName.trim();
       const emergencyPhone = form.emergencyContactPhone.trim();
+      const trimmedBranch = form.institutionBranch.trim();
       const payload: RegisterVolunteerPayload = {
         fullName: form.fullName.trim(),
         email: form.email.trim(),
         phone: form.phone.trim(),
         dob: form.dob.trim(),
         gender: form.gender.trim(),
-        city: form.city.trim(),
-        province: form.province.trim(),
-        country: form.country.trim(),
+        city: resolvedCity,
+        province: resolvedProvince,
+        country: FIXED_COUNTRY,
         institution: form.institution.trim(),
+        ...(trimmedBranch ? { institutionBranch: trimmedBranch } : {}),
         degreeProgram: form.degreeProgram.trim(),
         idDocType: (form.idDocType as "cnic" | "b_form" | "passport") || (minor ? "b_form" : "cnic"),
         idDocNumber: form.idDocNumber.trim() || undefined,
@@ -407,6 +463,12 @@ export function RegisterForm({
           }));
         } else if (message === "minor_consent_required") {
           errMap.guardianConsent = "Guardian consent is mandatory for volunteers 18 years or younger";
+          setFieldErrors((prev) => ({
+            ...prev,
+            ...errMap,
+          }));
+        } else if (message === "invalid_city") {
+          errMap.city = "Please select a city from the list";
           setFieldErrors((prev) => ({
             ...prev,
             ...errMap,
@@ -484,7 +546,7 @@ export function RegisterForm({
         {fieldErrors.email && <p className="field__error" role="alert">{fieldErrors.email}</p>}
       </div>
 
-      <div className="grid-3">
+      <div className="grid-2">
         <div className={`field ${fieldErrors.dob ? "has-error" : ""}`}>
           <label htmlFor="dob">Date of birth</label>
           <DateOfBirthInput
@@ -516,19 +578,26 @@ export function RegisterForm({
           />
           {fieldErrors.gender && <p className="field__error" role="alert">{fieldErrors.gender}</p>}
         </div>
+      </div>
 
-        <div className={`field ${fieldErrors.institution ? "has-error" : ""}`}>
-          <label htmlFor="institution">Institution</label>
-          <AutocompleteInput
-            id="institution"
-            required
-            value={form.institution}
-            onChange={(val) => updateField("institution", val)}
-            dataset={INSTITUTIONS}
-            placeholder="e.g. Punjab University"
-          />
-          {fieldErrors.institution && <p className="field__error" role="alert">{fieldErrors.institution}</p>}
-        </div>
+      <div className="grid-2">
+        <InstitutionBranchFields
+          id="institution"
+          institution={form.institution}
+          institutionBranch={form.institutionBranch}
+          institutionError={fieldErrors.institution}
+          branchError={fieldErrors.institutionBranch}
+          onClearError={(field) => clearFieldError(field)}
+          onChange={(next) => {
+            setForm((prev) => ({
+              ...prev,
+              institution: next.institution,
+              institutionBranch: next.institutionBranch,
+            }));
+            setIsOtherInstitution(next.isOtherInstitution);
+            setIsOtherBranch(next.isOtherBranch);
+          }}
+        />
       </div>
 
       <div className="grid-3">
@@ -537,36 +606,59 @@ export function RegisterForm({
           <AutocompleteInput
             id="city"
             required
+            strict
+            showDefaultSuggestions
             value={form.city}
-            onChange={(val) => updateField("city", val)}
+            onChange={handleCityChange}
+            onSelectItem={(item) => {
+              setForm((prev) => ({
+                ...prev,
+                city: item.label,
+                province: item.secondary ?? getProvinceForCity(item.label),
+                country: FIXED_COUNTRY,
+              }));
+              clearFieldError("city");
+              clearFieldError("province");
+            }}
+            onInvalidBlur={() => {
+              setFieldErrors((prev) => ({
+                ...prev,
+                city: "Please select a city from the list",
+              }));
+            }}
             dataset={CITIES}
-            placeholder="e.g. Lahore"
+            emptyMessage="No matching city found. Please select from the list."
+            placeholder="Search and select city…"
+            hasError={Boolean(fieldErrors.city)}
           />
           {fieldErrors.city && <p className="field__error" role="alert">{fieldErrors.city}</p>}
         </div>
 
         <div className={`field ${fieldErrors.province ? "has-error" : ""}`}>
           <label htmlFor="province">Province</label>
-          <AutocompleteInput
+          <input
             id="province"
+            name="province"
+            type="text"
             required
+            readOnly
             value={form.province}
-            onChange={(val) => updateField("province", val)}
-            dataset={PAKISTAN_PROVINCES}
-            placeholder="e.g. Punjab"
+            placeholder="Auto-filled from city"
+            className="input-readonly"
           />
           {fieldErrors.province && <p className="field__error" role="alert">{fieldErrors.province}</p>}
         </div>
 
         <div className={`field ${fieldErrors.country ? "has-error" : ""}`}>
           <label htmlFor="country">Country</label>
-          <AutocompleteInput
+          <input
             id="country"
+            name="country"
+            type="text"
             required
-            value={form.country}
-            onChange={(val) => updateField("country", val)}
-            dataset={COUNTRIES}
-            placeholder="Pakistan"
+            readOnly
+            value={FIXED_COUNTRY}
+            className="input-readonly"
           />
           {fieldErrors.country && <p className="field__error" role="alert">{fieldErrors.country}</p>}
         </div>
@@ -579,7 +671,7 @@ export function RegisterForm({
           required
           value={form.degreeProgram}
           onChange={(e) => updateField("degreeProgram", e.target.value)}
-          placeholder="e.g. BSc Computer Science"
+          placeholder="e.g. O-Levels, A-Levels, FSc, BS Computer Science"
           className={fieldErrors.degreeProgram ? "input-error" : ""}
         />
         {fieldErrors.degreeProgram && <p className="field__error" role="alert">{fieldErrors.degreeProgram}</p>}

@@ -18,8 +18,21 @@ export async function handler(req: Request): Promise<Response> {
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "unknown_error";
-    const status = message === "unauthorized" ? 401 : message === "invalid_field" ? 400 : 400;
-    return new Response(JSON.stringify({ error: message }), { status, headers: corsHeaders });
+    const status = message === "unauthorized"
+      ? 401
+      : message === "invalid_city" || message === "invalid_institution"
+      ? 422
+      : 400;
+    const fieldErrors: Record<string, string> = {};
+    if (message === "invalid_city") {
+      fieldErrors.city = "Please select a city from the list.";
+    } else if (message === "invalid_institution") {
+      fieldErrors.institution = "Institution is required.";
+    }
+    const body = Object.keys(fieldErrors).length > 0
+      ? { error: message, fieldErrors }
+      : { error: message };
+    return new Response(JSON.stringify(body), { status, headers: corsHeaders });
   }
 }
 

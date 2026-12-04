@@ -16,9 +16,8 @@ async function fillBaseFields(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Full name"), "Test Volunteer");
   await user.type(screen.getByLabelText("Phone"), "0300-1111111");
   await user.type(screen.getByLabelText("City"), "Lahore");
-  await user.type(screen.getByLabelText("Province"), "Punjab");
-  await user.type(screen.getByLabelText("Country"), "Pakistan");
-  await user.type(screen.getByLabelText("Institution"), "Test University");
+  await user.type(screen.getByLabelText("Institution"), "LUMS");
+  await user.click(await screen.findByRole("option", { name: /Lahore University of Management Sciences/i }));
   await user.type(screen.getByLabelText("Degree program"), "BSCS");
   await user.selectOptions(screen.getByLabelText("Gender"), "female");
   await user.type(screen.getByLabelText("Emergency contact name"), "Sara Khan");
@@ -364,5 +363,110 @@ describe("RegisterForm", () => {
     const cnicInput = screen.getByLabelText("CNIC number");
     expect(cnicInput).toHaveClass("input-error");
     expect(screen.getByText("CNIC number is required")).toBeInTheDocument();
+  });
+
+  it("auto-fills readonly Province from selected City, locks Country to Pakistan, and blocks non-list cities", async () => {
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    const countryInput = screen.getByLabelText("Country");
+    expect(countryInput).toHaveValue("Pakistan");
+    expect(countryInput).toHaveAttribute("readonly");
+
+    const provinceInput = screen.getByLabelText("Province");
+    expect(provinceInput).toHaveAttribute("readonly");
+    expect(provinceInput).toHaveValue("");
+
+    const cityInput = screen.getByLabelText("City");
+    await user.type(cityInput, "Kar");
+    await user.click(await screen.findByRole("option", { name: /Karachi/i }));
+    expect(cityInput).toHaveValue("Karachi");
+    expect(provinceInput).toHaveValue("Sindh");
+
+    // Replacing with an arbitrary city clears province and blocks submit
+    await user.clear(cityInput);
+    await user.type(cityInput, "Custom Town");
+    expect(provinceInput).toHaveValue("");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+    expect(await screen.findByText("Please select a city from the list")).toBeInTheDocument();
+    expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
+  });
+
+  it("shows optional Branch field for multi-branch schools/colleges/universities and submits institutionBranch", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v3", volunteerCode: "YR-2026-000003" });
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    await user.type(screen.getByLabelText("Full name"), "Zainab Ali");
+    await user.type(screen.getByLabelText("Phone"), "0300-2222222");
+    await user.type(screen.getByLabelText("Date of birth"), "2002-04-10");
+    await user.selectOptions(screen.getByLabelText("Gender"), "female");
+    await user.type(screen.getByLabelText("City"), "Lahore");
+
+    // Pick multi-branch school
+    const instInput = screen.getByLabelText("Institution");
+    await user.type(instInput, "Beaconhouse School");
+    await user.click(await screen.findByRole("option", { name: /Beaconhouse School System/i }));
+
+    // Optional branch combobox appears
+    const branchInput = await screen.findByLabelText(/Branch \/ Campus/i);
+    await user.type(branchInput, "Johar Town");
+    await user.click(await screen.findByRole("option", { name: /Johar Town Campus, Lahore/i }));
+
+    await user.type(screen.getByLabelText("Degree program"), "A-Levels");
+    await user.type(screen.getByLabelText("Emergency contact name"), "Ali Raza");
+    await user.type(screen.getByLabelText("Emergency contact phone"), "03009998887");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          city: "Lahore",
+          province: "Punjab",
+          country: "Pakistan",
+          institution: "Beaconhouse School System",
+          institutionBranch: "Johar Town Campus, Lahore",
+        }),
+        accessToken,
+      );
+    });
+  });
+
+  it("allows selecting Other for a missing institution and optional custom branch", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({ volunteerId: "v4", volunteerCode: "YR-2026-000004" });
+    const user = userEvent.setup();
+    render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+
+    await user.type(screen.getByLabelText("Full name"), "Hamza Tariq");
+    await user.type(screen.getByLabelText("Phone"), "0300-3333333");
+    await user.type(screen.getByLabelText("Date of birth"), "2001-06-15");
+    await user.selectOptions(screen.getByLabelText("Gender"), "male");
+    await user.type(screen.getByLabelText("City"), "Islamabad");
+
+    const instInput = screen.getByLabelText("Institution");
+    await user.type(instInput, "Sunrise Public School");
+    await user.click(await screen.findByRole("option", { name: /Other \(not listed\)/i }));
+
+    // Custom institution keeps typed text and exposes optional custom branch input
+    expect(screen.getByLabelText("Institution")).toHaveValue("Sunrise Public School");
+    await user.type(screen.getByLabelText(/Branch \/ Campus/i), "F-8 Campus");
+
+    await user.type(screen.getByLabelText("Degree program"), "Matric");
+    await user.type(screen.getByLabelText("Emergency contact name"), "Tariq Mehmood");
+    await user.type(screen.getByLabelText("Emergency contact phone"), "03001112233");
+    await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          city: "Islamabad",
+          province: "Islamabad Capital Territory",
+          country: "Pakistan",
+          institution: "Sunrise Public School",
+          institutionBranch: "F-8 Campus",
+        }),
+        accessToken,
+      );
+    });
   });
 });

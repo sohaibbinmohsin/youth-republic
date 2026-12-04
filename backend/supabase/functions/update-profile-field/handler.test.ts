@@ -42,20 +42,23 @@ Deno.test("updateProfileField updates degree_program without writing an audit ro
   assertEquals(changes ?? [], []);
 });
 
-Deno.test("updateProfileField updates gender, province, and country without writing an audit row", async () => {
+Deno.test("updateProfileField updates gender without writing an audit row and rejects direct province/country edits", async () => {
   const supabase = testClient();
   const volunteerId = await makeVolunteer(supabase);
 
   await updateProfileField(supabase, volunteerId, { fieldName: "gender", newValue: "male" });
-  await updateProfileField(supabase, volunteerId, { fieldName: "province", newValue: "Sindh" });
-  await updateProfileField(supabase, volunteerId, { fieldName: "country", newValue: "United Kingdom" });
 
-  const { data } = await supabase.from("volunteers").select("gender, province, country").eq("id", volunteerId).single();
+  const { data } = await supabase.from("volunteers").select("gender").eq("id", volunteerId).single();
   assertEquals(data!.gender, "male");
-  assertEquals(data!.province, "Sindh");
-  assertEquals(data!.country, "United Kingdom");
   const { data: changes } = await supabase.from("profile_field_changes").select("id").eq("volunteer_id", volunteerId);
   assertEquals(changes ?? [], []);
+
+  await assertRejects(
+    // deno-lint-ignore no-explicit-any
+    () => updateProfileField(supabase, volunteerId, { fieldName: "country" as any, newValue: "United Kingdom" }),
+    Error,
+    "invalid_field",
+  );
 });
 
 Deno.test("updateProfileField updates a numeric field (graduation_year)", async () => {
@@ -110,4 +113,50 @@ Deno.test("updateProfileField rejects a field name outside its allowlist rather 
     Error,
     "invalid_field",
   );
+});
+
+Deno.test("updateProfileField syncs province and country=Pakistan when updating city, and rejects non-list cities", async () => {
+  const supabase = testClient();
+  const volunteerId = await makeVolunteer(supabase);
+
+  const res = await updateProfileField(supabase, volunteerId, { fieldName: "city", newValue: "Karachi" });
+  assertEquals(res.city, "Karachi");
+  assertEquals(res.province, "Sindh");
+  assertEquals(res.country, "Pakistan");
+
+  const { data } = await supabase.from("volunteers").select("city, province, country").eq("id", volunteerId).single();
+  assertEquals(data!.city, "Karachi");
+  assertEquals(data!.province, "Sindh");
+  assertEquals(data!.country, "Pakistan");
+
+  await assertRejects(
+    () => updateProfileField(supabase, volunteerId, { fieldName: "city", newValue: "Unknown City" }),
+    Error,
+    "invalid_city",
+  );
+});
+
+Deno.test("updateProfileField updates institution and institution_branch atomically", async () => {
+  const supabase = testClient();
+  const volunteerId = await makeVolunteer(supabase);
+
+  await updateProfileField(supabase, volunteerId, {
+    fieldName: "institution",
+    newValue: "Lahore Grammar School",
+    institutionBranch: "Johar Town Campus",
+  });
+
+  const { data } = await supabase.from("volunteers").select("institution, institution_branch").eq("id", volunteerId).single();
+  assertEquals(data!.institution, "Lahore Grammar School");
+  assertEquals(data!.institution_branch, "Johar Town Campus");
+
+  await updateProfileField(supabase, volunteerId, {
+    fieldName: "institution",
+    newValue: "Lahore University of Management Sciences (LUMS)",
+    institutionBranch: null,
+  });
+
+  const { data: cleared } = await supabase.from("volunteers").select("institution, institution_branch").eq("id", volunteerId).single();
+  assertEquals(cleared!.institution, "Lahore University of Management Sciences (LUMS)");
+  assertEquals(cleared!.institution_branch, null);
 });

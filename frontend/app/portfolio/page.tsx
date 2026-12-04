@@ -8,7 +8,14 @@ import { Select } from "@/components/Select";
 import { RegisterForm } from "@/components/RegisterForm";
 import { SensitiveFieldEditor } from "@/components/SensitiveFieldEditor";
 import { ProfileFieldEditor } from "@/components/ProfileFieldEditor";
-import { CITIES, COUNTRIES, INSTITUTIONS, PAKISTAN_PROVINCES } from "@/lib/formDatasets";
+import { InstitutionProfileEditor } from "@/components/InstitutionProfileEditor";
+import {
+  CITIES,
+  FIXED_COUNTRY,
+  formatInstitutionDisplay,
+  getProvinceForCity,
+  isCanonicalCity,
+} from "@/lib/formDatasets";
 import { EmergencyContactEditor } from "@/components/EmergencyContactEditor";
 import { GuardianConsentEditor } from "@/components/GuardianConsentEditor";
 import { PortfolioIdentityFields } from "@/components/PortfolioIdentityFields";
@@ -42,6 +49,7 @@ interface VolunteerProfile {
   province?: string | null;
   country?: string | null;
   institution: string;
+  institution_branch?: string | null;
   degree_program?: string | null;
   id_doc_type?: string | null;
   id_doc_number?: string | null;
@@ -358,7 +366,7 @@ export default function PortfolioPage() {
     try {
       const query = supabase
         .from("volunteers")
-        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
+        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, institution_branch, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
         .eq("auth_user_id", authUserId);
       const result = typeof (query as any).maybeSingle === "function"
         ? await (query as any).maybeSingle()
@@ -770,7 +778,7 @@ export default function PortfolioPage() {
             {[
               volunteer.volunteer_code,
               volunteer.city,
-              volunteer.institution,
+              formatInstitutionDisplay(volunteer.institution, volunteer.institution_branch),
               currentChapterRole || (currentChapterName ? `Chapter: ${currentChapterName}` : null),
               volunteer.created_at ? `Member since ${formatDateDisplay(volunteer.created_at)}` : null,
             ]
@@ -1372,44 +1380,67 @@ export default function PortfolioPage() {
                 currentValue={volunteer.city}
                 accessToken={accessToken}
                 dataset={CITIES}
+                strict
                 required
-                placeholder="e.g. Lahore"
-                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, city: String(newValue) } : v))}
+                placeholder="Search and select city…"
+                hint={
+                  volunteer.city && !isCanonicalCity(volunteer.city)
+                    ? "Select a verified Pakistani city from the list when updating."
+                    : undefined
+                }
+                onUpdated={(newValue, res) =>
+                  setVolunteer((v) =>
+                    v
+                      ? {
+                          ...v,
+                          city: res?.city ?? String(newValue),
+                          province: res?.province ?? (getProvinceForCity(newValue) || v.province),
+                          country: res?.country ?? FIXED_COUNTRY,
+                        }
+                      : v,
+                  )
+                }
               />
 
               <div className="grid-2 portfolio-pair">
-                <ProfileFieldEditor
-                  fieldName="province"
-                  fieldLabel="Province"
-                  currentValue={volunteer.province ?? ""}
-                  accessToken={accessToken}
-                  dataset={PAKISTAN_PROVINCES}
-                  required
-                  placeholder="e.g. Punjab"
-                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, province: String(newValue) } : v))}
-                />
-
-                <ProfileFieldEditor
-                  fieldName="country"
-                  fieldLabel="Country"
-                  currentValue={volunteer.country ?? ""}
-                  accessToken={accessToken}
-                  dataset={COUNTRIES}
-                  required
-                  placeholder="Pakistan"
-                  onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, country: String(newValue) } : v))}
-                />
+                <div className="field">
+                  <label htmlFor="portfolio-province">Province</label>
+                  <input
+                    id="portfolio-province"
+                    type="text"
+                    readOnly
+                    value={volunteer.province || getProvinceForCity(volunteer.city)}
+                    placeholder="Auto-filled from city"
+                    className="input-readonly"
+                  />
+                </div>
+                <div className="field">
+                  <label htmlFor="portfolio-country">Country</label>
+                  <input
+                    id="portfolio-country"
+                    type="text"
+                    readOnly
+                    value={FIXED_COUNTRY}
+                    className="input-readonly"
+                  />
+                </div>
               </div>
 
-              <ProfileFieldEditor
-                fieldName="institution"
-                fieldLabel="Institution / University"
-                currentValue={volunteer.institution}
+              <InstitutionProfileEditor
+                currentInstitution={volunteer.institution}
+                currentBranch={volunteer.institution_branch ?? ""}
                 accessToken={accessToken}
-                dataset={INSTITUTIONS}
-                required
-                placeholder="e.g. Punjab University"
-                onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, institution: String(newValue) } : v))}
+                onUpdated={({ institution, institutionBranch }) =>
+                  setVolunteer((v) =>
+                    v
+                      ? {
+                          ...v,
+                          institution,
+                          institution_branch: institutionBranch,
+                        }
+                      : v,
+                  )
+                }
               />
 
               <ProfileFieldEditor
@@ -1418,7 +1449,7 @@ export default function PortfolioPage() {
                 currentValue={volunteer.degree_program ?? ""}
                 accessToken={accessToken}
                 required
-                placeholder="e.g. BSc Computer Science"
+                placeholder="e.g. O-Levels, A-Levels, FSc, BS Computer Science"
                 onUpdated={(newValue) => setVolunteer((v) => (v ? { ...v, degree_program: String(newValue) } : v))}
               />
 
