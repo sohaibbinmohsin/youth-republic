@@ -29,12 +29,13 @@ const leadSwitches: Record<string, AreaSwitch> = {
   applications: "manage",
   hours: "manage",
   volunteers: "none",
+  identity_verification: "manage",
 };
 
 export const youthRepublicCatalog: ModuleCatalog = {
   key: "youth-republic",
   title: "Youth Republic",
-  description: "Drives, noticeboard, applications, hours, and volunteer directory.",
+  description: "Drives, noticeboard, applications, hours, volunteer directory, and identity verification.",
   areas: [
     {
       key: "drives",
@@ -80,6 +81,15 @@ export const youthRepublicCatalog: ModuleCatalog = {
         view: ["volunteers:read"],
       },
     },
+    {
+      key: "identity_verification",
+      label: "Identity Verification",
+      highest: "manage",
+      keysBySwitch: {
+        view: [],
+        manage: ["identity:verify_physical"],
+      },
+    },
   ],
   roleTemplates: [
     {
@@ -104,6 +114,7 @@ export const youthRepublicCatalog: ModuleCatalog = {
         applications: "manage",
         hours: "manage",
         volunteers: "none",
+        identity_verification: "none",
       },
     },
     {
@@ -116,6 +127,7 @@ export const youthRepublicCatalog: ModuleCatalog = {
         applications: "manage",
         hours: "none",
         volunteers: "none",
+        identity_verification: "none",
       },
     },
   ],

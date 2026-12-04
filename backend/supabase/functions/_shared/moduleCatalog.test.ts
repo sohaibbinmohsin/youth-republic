@@ -1,13 +1,14 @@
 import { assertEquals } from "@std/assert";
 import { youthRepublicCatalog } from "./moduleCatalog.ts";
 
-Deno.test("Youth Republic publishes five areas and tops Volunteer Directory at view", () => {
+Deno.test("Youth Republic publishes six areas and tops Volunteer Directory at view", () => {
   assertEquals(youthRepublicCatalog.areas.map((area) => area.key), [
     "drives",
     "noticeboard",
     "applications",
     "hours",
     "volunteers",
+    "identity_verification",
   ]);
   const volunteers = youthRepublicCatalog.areas.find((area) => area.key === "volunteers")!;
   assertEquals(volunteers.highest, "view");
@@ -19,6 +20,8 @@ Deno.test("Youth Republic publishes five areas and tops Volunteer Directory at v
     "opportunities:write",
     "opportunities:update",
   ]);
+  const identity = youthRepublicCatalog.areas.find((area) => area.key === "identity_verification")!;
+  assertEquals(identity.keysBySwitch.manage, ["identity:verify_physical"]);
 });
 
 Deno.test("City Lead is one city and Chapter Lead is chapters, with the same switches", () => {
@@ -33,5 +36,6 @@ Deno.test("City Lead is one city and Chapter Lead is chapters, with the same swi
     applications: "manage",
     hours: "manage",
     volunteers: "none",
+    identity_verification: "manage",
   });
 });

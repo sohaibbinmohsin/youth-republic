@@ -659,9 +659,7 @@ export function RegisterForm({
                 Identity Details &amp; Document
               </h4>
               <p style={{ margin: "0.2rem 0 0", fontSize: "0.8rem", color: "var(--ink-2)" }}>
-                {minor
-                  ? "Provide your identification details (B-Form, CNIC, or Passport) and attach your document for verification."
-                  : "Provide your identification details (CNIC or Passport) and attach your document for verification."}
+                Enter your identification number. You can upload your document now or verify in person later.
               </p>
             </div>
             {form.idDocAttachmentId ? (

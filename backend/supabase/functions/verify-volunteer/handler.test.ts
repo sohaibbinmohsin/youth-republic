@@ -377,3 +377,96 @@ Deno.test("verifyVolunteer throws not_found for an unknown volunteerId", async (
     "not_found",
   );
 });
+
+Deno.test("verifyVolunteer physical verification allows an org lead with identity:verify_physical, purges pending docs, and logs YR ID", async () => {
+  const capture = newCapture();
+  const storage = memoryStorage({ order: capture.order });
+  const leadClaims = claims({
+    staffId: "lead-1",
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [
+      { organizationId: "org-1", module: "youth-republic", permissions: ["identity:verify_physical"] },
+    ],
+  });
+
+  const result = await verifyVolunteer(
+    sb({
+      capture,
+      volunteer: { id: "vol1", status: "pending_verification", volunteer_code: "YR-2026-000099" },
+      attachments: [identityDoc],
+    }),
+    leadClaims,
+    { volunteerId: "vol1", decision: "verify", method: "physical", organizationId: "org-1" },
+    storage,
+  );
+
+  assertEquals(result, { status: "active", identityDocumentRemoved: true });
+  assertEquals(capture.update, { status: "active", identity_rejection_reason: null });
+  assertEquals(capture.logs.length, 1);
+  assertEquals(capture.logs[0].staff_id, "lead-1");
+  assertEquals(capture.logs[0].action, "volunteer_identity_verified");
+  assertEquals(capture.logs[0].organization_id, "org-1");
+  assertEquals(capture.logs[0].metadata, {
+    method: "physical",
+    volunteer_code: "YR-2026-000099",
+  });
+  assertEquals(storage.deleted, ["volunteer/vol1/att-1.pdf"]);
+  assertEquals(capture.deletes, [{ table: "attachments", filters: { id: "att-1" } }]);
+});
+
+Deno.test("verifyVolunteer physical verification blocks reject, missing permission, impersonation, and already active volunteers", async () => {
+  const leadClaims = claims({
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [
+      { organizationId: "org-1", module: "youth-republic", permissions: ["identity:verify_physical"] },
+    ],
+  });
+
+  await assertRejects(
+    () =>
+      verifyVolunteer(sb(), leadClaims, {
+        volunteerId: "vol1",
+        decision: "reject",
+        reason: "Not allowed",
+        method: "physical",
+        organizationId: "org-1",
+      }),
+    Error,
+    "bad_decision",
+  );
+
+  await assertRejects(
+    () =>
+      verifyVolunteer(
+        sb(),
+        claims({ canVerifyIdentity: false, moduleAccess: [{ organizationId: "org-1", module: "youth-republic", permissions: ["opportunities:read"] }] }),
+        { volunteerId: "vol1", decision: "verify", method: "physical", organizationId: "org-1" },
+      ),
+    Error,
+    "forbidden",
+  );
+
+  await assertRejects(
+    () =>
+      verifyVolunteer(
+        sb(),
+        { ...leadClaims, impersonating: true, writesBlocked: true },
+        { volunteerId: "vol1", decision: "verify", method: "physical", organizationId: "org-1" },
+      ),
+    Error,
+    "forbidden",
+  );
+
+  await assertRejects(
+    () =>
+      verifyVolunteer(
+        sb({ volunteer: { id: "vol1", status: "active", volunteer_code: "YR-2026-000099" } }),
+        leadClaims,
+        { volunteerId: "vol1", decision: "verify", method: "physical", organizationId: "org-1" },
+      ),
+    Error,
+    "already_verified",
+  );
+});

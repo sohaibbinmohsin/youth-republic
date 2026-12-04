@@ -600,7 +600,8 @@ function RegisterContent() {
                     <strong>Instant Volunteer ID</strong>: Your official ID is generated immediately once you save your details.
                   </li>
                   <li>
-                    <strong>Document Review</strong>: Administrators check your identity document (CNIC, B-Form, or Passport) against your profile information.
+                    <strong>Identity Verification</strong>: Upload your ID (CNIC, B-Form, or Passport) for review, or verify in person by showing your original ID — email{" "}
+                    <a href="mailto:youth.republic@rizq.org">youth.republic@rizq.org</a> to arrange it.
                   </li>
                   <li>
                     <strong>Certified Portfolio</strong>: Once verified, all volunteer hours and achievements become officially authenticated.

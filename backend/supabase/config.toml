@@ -490,6 +490,9 @@ verify_jwt = false
 [functions.list-volunteers]
 verify_jwt = false
 
+[functions.lookup-volunteer-for-verification]
+verify_jwt = false
+
 [functions.lookup-youth-republic-member]
 verify_jwt = false
 

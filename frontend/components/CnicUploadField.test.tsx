@@ -49,6 +49,12 @@ describe("CnicUploadField", () => {
     const user = userEvent.setup();
     render(<CnicUploadField accessToken="session-token" ownerId="v1" onUploaded={onUploaded} />);
 
+    expect(screen.getByText("Optional if verifying in person")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "youth.republic@rizq.org" })).toHaveAttribute(
+      "href",
+      "mailto:youth.republic@rizq.org",
+    );
+
     const file = new File(["%PDF-1.4"], "cnic-page.pdf", { type: "application/pdf" });
     await user.upload(screen.getByLabelText(/identity document/i), file);
 
@@ -65,7 +71,7 @@ describe("CnicUploadField", () => {
     );
     expect(await screen.findByText("Pending verification")).toBeInTheDocument();
     expect(screen.getByText("Document on file: cnic-page.pdf")).toBeInTheDocument();
-    expect(screen.queryByText("Required for verification")).not.toBeInTheDocument();
+    expect(screen.queryByText("Optional if verifying in person")).not.toBeInTheDocument();
   });
 
   it("shows a friendly message when the upload is rejected", async () => {

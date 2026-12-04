@@ -33,13 +33,17 @@ function mockSupabase(sessionUserId: string | null, volunteerStatus: string | nu
 }
 
 describe("UnverifiedProfileNoticeCard", () => {
-  it("explains unverified profiles are not considered and links to verify and support mailto", () => {
+  it("explains unverified profiles are not considered and links to verify, physical verification email, and support mailto", () => {
     render(<UnverifiedProfileNoticeCard status="pending_verification" />);
 
     expect(screen.getByText(/unverified profiles are not considered for applications/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Verify your profile" })).toHaveAttribute(
       "href",
       "/portfolio?tab=details",
+    );
+    expect(screen.getByRole("link", { name: "youth.republic@rizq.org" })).toHaveAttribute(
+      "href",
+      "mailto:youth.republic@rizq.org",
     );
     expect(screen.getByRole("link", { name: "support" })).toHaveAttribute("href", SUPPORT_MAILTO);
   });
