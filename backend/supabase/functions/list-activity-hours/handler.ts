@@ -11,6 +11,9 @@ export interface ListActivityHoursInput {
   organizationId: string;
   activityType?: string;
   participationStatus?: string;
+  verificationStatus?: string;
+  opportunityId?: string;
+  search?: string;
   ids?: string[];
   limit?: number;
   offset?: number;
@@ -86,6 +89,15 @@ export async function listActivityHours(
     if (opportunityIdFilter.length === 0) return { activity: [], total: 0 };
   }
 
+  if (input.opportunityId) {
+    if (opportunityIdFilter) {
+      opportunityIdFilter = opportunityIdFilter.includes(input.opportunityId) ? [input.opportunityId] : [];
+      if (opportunityIdFilter.length === 0) return { activity: [], total: 0 };
+    } else {
+      opportunityIdFilter = [input.opportunityId];
+    }
+  }
+
   let participationIdFilter: string[] | null = null;
   if (input.participationStatus) {
     const { data: participationRows, error: participationError } = await supabase
@@ -108,6 +120,39 @@ export async function listActivityHours(
   if (ids) query = query.in("id", ids);
   if (opportunityIdFilter) query = query.in("opportunity_id", opportunityIdFilter);
   if (participationIdFilter) query = query.in("participation_id", participationIdFilter);
+  if (input.verificationStatus === "pending") {
+    query = query.in("verification_status", ["recorded", "pending"]);
+  } else if (input.verificationStatus && input.verificationStatus !== "all") {
+    query = query.eq("verification_status", input.verificationStatus);
+  }
+
+  const rawSearch = input.search?.trim();
+  if (rawSearch) {
+    const safeSearch = rawSearch.replace(/[(),]/g, " ").trim();
+    if (safeSearch) {
+      const term = `%${safeSearch}%`;
+      const [{ data: volRows }, { data: oppRows }] = await Promise.all([
+        supabase
+          .from("volunteers")
+          .select("id")
+          .or(`full_name.ilike.${term},volunteer_code.ilike.${term}`)
+          .limit(500),
+        supabase
+          .from("opportunities")
+          .select("id")
+          .eq("organization_id", input.organizationId)
+          .ilike("name", term)
+          .limit(500),
+      ]);
+      const orParts: string[] = [];
+      const volIds = (volRows ?? []).map((v) => v.id as string);
+      const oppIds = (oppRows ?? []).map((o) => o.id as string);
+      if (volIds.length > 0) orParts.push(`volunteer_id.in.(${volIds.join(",")})`);
+      if (oppIds.length > 0) orParts.push(`opportunity_id.in.(${oppIds.join(",")})`);
+      if (orParts.length === 0) return { activity: [], total: 0 };
+      query = query.or(orParts.join(","));
+    }
+  }
 
   const { data, error, count } = await query.order("activity_date", { ascending: true }).range(offset, offset + limit - 1);
   if (error) throw error;

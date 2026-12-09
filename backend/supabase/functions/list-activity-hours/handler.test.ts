@@ -116,3 +116,62 @@ Deno.test("listActivityHours: a chapter read-scope confines results to those cha
   const all = await listActivityHours(supabase, claims(orgId), { organizationId: orgId });
   assertEquals(all.activity.length, 2);
 });
+
+Deno.test("listActivityHours filters by verificationStatus, opportunityId, and search", async () => {
+  const supabase = testClient();
+  const { data: org } = await supabase.from("organizations").insert({
+    id: crypto.randomUUID(), name: "LH Filter Org", slug: `lh-filter-${crypto.randomUUID()}`,
+  }).select("id").single();
+  const orgId = org!.id as string;
+  const { data: opp1 } = await supabase.from("opportunities").insert({
+    organization_id: orgId, name: "River Cleanup", type: "environment",
+  }).select("id").single();
+  const { data: opp2 } = await supabase.from("opportunities").insert({
+    organization_id: orgId, name: "Book Drive", type: "education",
+  }).select("id").single();
+  const vId = await makeVolunteer(supabase);
+  const { data: p1 } = await supabase.from("participation").insert({
+    volunteer_id: vId, opportunity_id: opp1!.id, organization_id: orgId, status: "participating",
+  }).select("id").single();
+  const { data: p2 } = await supabase.from("participation").insert({
+    volunteer_id: vId, opportunity_id: opp2!.id, organization_id: orgId, status: "completed",
+  }).select("id").single();
+
+  await supabase.from("activity_hours").insert([
+    {
+      participation_id: p1!.id, volunteer_id: vId, opportunity_id: opp1!.id,
+      organization_id: orgId, activity_date: "2026-04-01", hours_submitted: 2, verification_status: "recorded",
+    },
+    {
+      participation_id: p1!.id, volunteer_id: vId, opportunity_id: opp1!.id,
+      organization_id: orgId, activity_date: "2026-04-02", hours_submitted: 3, verification_status: "pending",
+    },
+    {
+      participation_id: p2!.id, volunteer_id: vId, opportunity_id: opp2!.id,
+      organization_id: orgId, activity_date: "2026-04-03", hours_submitted: 4, verification_status: "verified", hours_verified: 4,
+    },
+  ]);
+
+  const pending = await listActivityHours(supabase, claims(orgId), {
+    organizationId: orgId, verificationStatus: "pending",
+  });
+  assertEquals(pending.total, 2);
+
+  const byOpp = await listActivityHours(supabase, claims(orgId), {
+    organizationId: orgId, opportunityId: opp2!.id as string,
+  });
+  assertEquals(byOpp.total, 1);
+  assertEquals(byOpp.activity[0].opportunityName, "Book Drive");
+
+  const bySearch = await listActivityHours(supabase, claims(orgId), {
+    organizationId: orgId, search: "River",
+  });
+  assertEquals(bySearch.total, 2);
+
+  const noMatch = await listActivityHours(supabase, claims(orgId), {
+    organizationId: orgId, search: "nonexistent-xyz-999",
+  });
+  assertEquals(noMatch.total, 0);
+  assertEquals(noMatch.activity.length, 0);
+});
+
