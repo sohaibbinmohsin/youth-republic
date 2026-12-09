@@ -6,6 +6,7 @@ export interface ListApplicationsInput {
   organizationId: string;
   opportunityId?: string;
   status?: string;
+  search?: string;
   limit?: number;
   offset?: number;
 }
@@ -87,7 +88,38 @@ export async function listApplications(
   }
 
   if (input.opportunityId) query = query.eq("opportunity_id", input.opportunityId);
-  if (input.status) query = query.eq("status", input.status);
+  if (input.status === "pending_review") {
+    query = query.in("status", ["pending_review", "submitted", "under_review"]);
+  } else if (input.status && input.status !== "all") {
+    query = query.eq("status", input.status);
+  }
+
+  const rawSearch = input.search?.trim();
+  if (rawSearch) {
+    const safeSearch = rawSearch.replace(/[(),]/g, " ").trim();
+    if (safeSearch) {
+      const term = `%${safeSearch}%`;
+      const [{ data: volRows }, { data: oppRows }] = await Promise.all([
+        supabase
+          .from("volunteers")
+          .select("id")
+          .or(`full_name.ilike.${term},volunteer_code.ilike.${term}`)
+          .limit(500),
+        supabase
+          .from("opportunities")
+          .select("id")
+          .eq("organization_id", input.organizationId)
+          .ilike("name", term)
+          .limit(500),
+      ]);
+      const orParts = [`applicant_name.ilike.${term}`];
+      const volIds = (volRows ?? []).map((v) => v.id as string);
+      const oppIds = (oppRows ?? []).map((o) => o.id as string);
+      if (volIds.length > 0) orParts.push(`volunteer_id.in.(${volIds.join(",")})`);
+      if (oppIds.length > 0) orParts.push(`opportunity_id.in.(${oppIds.join(",")})`);
+      query = query.or(orParts.join(","));
+    }
+  }
 
   const { data, error, count } = await query.order("applied_at", { ascending: false }).range(offset, offset + limit - 1);
   if (error) throw error;

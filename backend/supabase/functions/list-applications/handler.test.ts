@@ -164,3 +164,78 @@ Deno.test("listApplications never returns draft applications to the partner", as
   assertEquals(result.applications[0].status, "pending_review");
   assertEquals(result.total, 1);
 });
+
+Deno.test("listApplications status='pending_review' includes legacy submitted and under_review rows", async () => {
+  const supabase = testClient();
+  const { data: org } = await supabase.from("organizations").insert({
+    id: crypto.randomUUID(), name: "LA Pending Bucket Org", slug: `la-pend-${crypto.randomUUID()}`,
+  }).select("id").single();
+  const orgId = org!.id as string;
+  const { data: opp } = await supabase.from("opportunities").insert({
+    organization_id: orgId, name: "Pending Opp", type: "environment",
+  }).select("id").single();
+  const vId = await makeVolunteer(supabase);
+
+  await supabase.from("applications").insert([
+    { volunteer_id: vId, opportunity_id: opp!.id, organization_id: orgId, status: "pending_review" },
+    { volunteer_id: vId, opportunity_id: opp!.id, organization_id: orgId, status: "submitted" },
+    { volunteer_id: vId, opportunity_id: opp!.id, organization_id: orgId, status: "under_review" },
+    { volunteer_id: vId, opportunity_id: opp!.id, organization_id: orgId, status: "selected" },
+  ]);
+
+  const result = await listApplications(supabase, claims(orgId), {
+    organizationId: orgId,
+    status: "pending_review",
+  });
+
+  assertEquals(result.total, 3);
+  assertEquals(result.applications.length, 3);
+});
+
+Deno.test("listApplications searches across applicant name, volunteer name/code, and opportunity name", async () => {
+  const supabase = testClient();
+  const { data: org } = await supabase.from("organizations").insert({
+    id: crypto.randomUUID(), name: "LA Search Org", slug: `la-search-${crypto.randomUUID()}`,
+  }).select("id").single();
+  const orgId = org!.id as string;
+  const { data: opp1 } = await supabase.from("opportunities").insert({
+    organization_id: orgId, name: "Karachi Beach Drive", type: "environment",
+  }).select("id").single();
+  const { data: opp2 } = await supabase.from("opportunities").insert({
+    organization_id: orgId, name: "Lahore Literacy Camp", type: "education",
+  }).select("id").single();
+  const vId = await makeVolunteer(supabase);
+
+  await supabase.from("applications").insert([
+    {
+      volunteer_id: vId, opportunity_id: opp1!.id, organization_id: orgId,
+      status: "pending_review", applicant_name: "Zara Tariq",
+    },
+    {
+      volunteer_id: vId, opportunity_id: opp2!.id, organization_id: orgId,
+      status: "pending_review", applicant_name: "Bilal Ahmed",
+    },
+  ]);
+
+  const byApplicant = await listApplications(supabase, claims(orgId), {
+    organizationId: orgId,
+    search: "Zara",
+  });
+  assertEquals(byApplicant.total, 1);
+  assertEquals(byApplicant.applications[0].applicantName, "Zara Tariq");
+
+  const byOpp = await listApplications(supabase, claims(orgId), {
+    organizationId: orgId,
+    search: "Literacy",
+  });
+  assertEquals(byOpp.total, 1);
+  assertEquals(byOpp.applications[0].opportunityName, "Lahore Literacy Camp");
+
+  const noMatch = await listApplications(supabase, claims(orgId), {
+    organizationId: orgId,
+    search: "nonexistent-xyz-999",
+  });
+  assertEquals(noMatch.total, 0);
+  assertEquals(noMatch.applications.length, 0);
+});
+
