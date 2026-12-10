@@ -6,6 +6,7 @@ import {
   finalizeAttachment,
   registerVolunteer,
   requestAttachmentUpload,
+  updateProfileField,
   updateSensitiveField,
   ValidationError,
   type SensitiveFieldName,
@@ -54,6 +55,7 @@ export interface VolunteerInitialProfile {
   idDocNumber?: string;
   idDocAttachmentId?: string;
   idDocFileName?: string | null;
+  physicalVerification?: boolean;
   guardianName?: string;
   guardianContact?: string;
   guardianConsent?: boolean;
@@ -78,6 +80,7 @@ export interface ProfileDraftState {
   idDocType: "cnic" | "b_form" | "passport";
   idDocNumber: string;
   idDocAttachmentId: string;
+  physicalVerification: boolean;
   guardianName: string;
   guardianContact: string;
   guardianConsent: boolean;
@@ -175,6 +178,7 @@ export const ApplyForm = forwardRef<
       idDocType: (profile.idDocType as "cnic" | "b_form" | "passport") || "cnic",
       idDocNumber: profile.idDocNumber || "",
       idDocAttachmentId: profile.idDocAttachmentId || "",
+      physicalVerification: Boolean(profile.physicalVerification),
       guardianName: profile.guardianName || "",
       guardianContact: profile.guardianContact || "",
       guardianConsent: Boolean(profile.guardianConsent),
@@ -464,13 +468,17 @@ export const ApplyForm = forwardRef<
           currentErrors.idDocNumber = "Must be a 13-digit number (XXXXX-XXXXXXX-X)";
         }
 
-        if (!resolvedIdDocAttachmentId && !profile.idDocFileName) {
+        if (
+          !resolvedIdDocAttachmentId &&
+          !profile.idDocFileName &&
+          !profileDraft.physicalVerification
+        ) {
           currentErrors.idDocAttachmentId =
             profileDraft.idDocType === "passport"
-              ? "Please upload your Passport scan or photo"
+              ? "Please upload your Passport scan or photo, or select in-person verification"
               : profileDraft.idDocType === "b_form"
-              ? "Please upload your B-Form document scan"
-              : "Please upload your CNIC document scan";
+              ? "Please upload your B-Form document scan, or select in-person verification"
+              : "Please upload your CNIC document scan, or select in-person verification";
         }
 
         if (isMinorApplicant) {
@@ -553,6 +561,7 @@ export const ApplyForm = forwardRef<
               idDocType: profileDraft.idDocType,
               idDocNumber: profileDraft.idDocNumber.trim(),
               idDocAttachmentId: resolvedIdDocAttachmentId || undefined,
+              physicalVerification: Boolean(profileDraft.physicalVerification && !resolvedIdDocAttachmentId),
               guardianName: isMinorApplicant ? profileDraft.guardianName.trim() : undefined,
               guardianContact: isMinorApplicant ? profileDraft.guardianContact.trim() : undefined,
               guardianConsent: isMinorApplicant ? profileDraft.guardianConsent : undefined,
@@ -561,10 +570,19 @@ export const ApplyForm = forwardRef<
             accessToken,
           );
         } else {
-          // If already registered but was missing id_doc_number or other fields
+          // If already registered but was missing id_doc_number or physical preference
           if (!profile.idDocNumber && profileDraft.idDocNumber) {
             await updateSensitiveField(
               { fieldName: "id_doc_number", newValue: profileDraft.idDocNumber.trim() },
+              accessToken,
+            );
+          }
+          if (Boolean(profile.physicalVerification) !== profileDraft.physicalVerification) {
+            await updateProfileField(
+              {
+                fieldName: "physical_verification_requested",
+                newValue: profileDraft.physicalVerification,
+              },
               accessToken,
             );
           }
@@ -940,10 +958,20 @@ export const ApplyForm = forwardRef<
               docType={profileDraft.idDocType}
               documentOnFile={profile.idDocFileName ? { filename: profile.idDocFileName } : null}
               verificationStatus={profile.status ?? null}
+              physicalVerification={profileDraft.physicalVerification}
+              onPhysicalVerificationChange={(checked) => {
+                setProfileField("physicalVerification", checked);
+                if (checked) {
+                  setProfileField("idDocAttachmentId", "");
+                }
+              }}
               onUploadPromise={(promise) => {
                 pendingUploadPromiseRef.current = promise;
               }}
-              onUploaded={(attId) => setProfileField("idDocAttachmentId", attId)}
+              onUploaded={(attId) => {
+                setProfileField("physicalVerification", false);
+                setProfileField("idDocAttachmentId", attId);
+              }}
             />
             {fieldErrors.idDocAttachmentId && (
               <p className="field__error">{fieldErrors.idDocAttachmentId}</p>

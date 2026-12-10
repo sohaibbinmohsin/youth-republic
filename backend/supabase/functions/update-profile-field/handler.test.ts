@@ -115,6 +115,29 @@ Deno.test("updateProfileField rejects a field name outside its allowlist rather 
   );
 });
 
+Deno.test("updateProfileField updates physical_verification_requested boolean and rejects non-booleans", async () => {
+  const supabase = testClient();
+  const volunteerId = await makeVolunteer(supabase);
+
+  await updateProfileField(supabase, volunteerId, { fieldName: "physical_verification_requested", newValue: true });
+  const { data } = await supabase
+    .from("volunteers")
+    .select("physical_verification_requested")
+    .eq("id", volunteerId)
+    .single();
+  assertEquals(data!.physical_verification_requested, true);
+
+  await assertRejects(
+    () =>
+      updateProfileField(supabase, volunteerId, {
+        fieldName: "physical_verification_requested",
+        newValue: "yes",
+      }),
+    Error,
+    "invalid_value",
+  );
+});
+
 Deno.test("updateProfileField syncs province and country=Pakistan when updating city, and rejects non-list cities", async () => {
   const supabase = testClient();
   const volunteerId = await makeVolunteer(supabase);

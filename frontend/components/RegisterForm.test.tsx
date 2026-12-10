@@ -257,6 +257,7 @@ describe("RegisterForm", () => {
 
     await fillBaseFields(user);
     await user.type(screen.getByLabelText("Date of birth"), "1995-05-15");
+    await user.click(screen.getByRole("checkbox", { name: /verify my identity in person instead/i }));
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     await waitFor(() => {
@@ -264,6 +265,7 @@ describe("RegisterForm", () => {
         expect.objectContaining({
           idDocType: "passport",
           idDocNumber: "AB1234567",
+          physicalVerification: true,
         }),
         accessToken,
       );
@@ -295,6 +297,7 @@ describe("RegisterForm", () => {
     await user.type(screen.getByLabelText("Guardian name"), "Parent Name");
     await user.type(screen.getByLabelText("Guardian contact"), "0300-9999999");
     await user.click(screen.getByLabelText("Guardian consent"));
+    await user.click(screen.getByRole("checkbox", { name: /verify my identity in person instead/i }));
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     await waitFor(() => {
@@ -302,6 +305,7 @@ describe("RegisterForm", () => {
         expect.objectContaining({
           idDocType: "passport",
           idDocNumber: "AB9876543",
+          physicalVerification: true,
           guardianName: "Parent Name",
           guardianContact: "0300-9999999",
           guardianConsent: true,
@@ -332,6 +336,7 @@ describe("RegisterForm", () => {
     await fillBaseFields(user);
     await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
     await user.type(screen.getByLabelText("CNIC number"), "35202-1234567-1");
+    await user.click(screen.getByRole("checkbox", { name: /verify my identity in person instead/i }));
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     expect(await screen.findByText("This identification number is already registered with another account.")).toBeInTheDocument();
@@ -347,13 +352,14 @@ describe("RegisterForm", () => {
     await fillBaseFields(user);
     await user.type(screen.getByLabelText("Date of birth"), "1999-01-01");
     await user.type(screen.getByLabelText("CNIC number"), "35202-1234567-1");
+    await user.click(screen.getByRole("checkbox", { name: /verify my identity in person instead/i }));
     await user.click(screen.getByRole("button", { name: /save & build portfolio|save details|register/i }));
 
     expect(await screen.findByText("This phone number is already registered with another account.")).toBeInTheDocument();
     expect(screen.queryByText("phone_already_registered")).not.toBeInTheDocument();
   });
 
-  it("validates and highlights CNIC number when showCnicUpload is true and submitted empty", async () => {
+  it("validates and highlights CNIC number and document/physical requirement when showCnicUpload is true", async () => {
     const user = userEvent.setup();
     render(<RegisterForm accessToken={accessToken} email="test@example.com" showCnicUpload={true} />);
 
@@ -363,6 +369,9 @@ describe("RegisterForm", () => {
     const cnicInput = screen.getByLabelText("CNIC number");
     expect(cnicInput).toHaveClass("input-error");
     expect(screen.getByText("CNIC number is required")).toBeInTheDocument();
+    expect(
+      screen.getByText("Please upload your CNIC document scan, or select in-person verification"),
+    ).toBeInTheDocument();
   });
 
   it("auto-fills readonly Province from selected City, locks Country to Pakistan, and blocks non-list cities", async () => {

@@ -302,6 +302,28 @@ Deno.test("registerVolunteer stores an emergency contact supplied with the profi
   assertEquals(volunteer!.emergency_contact, { name: "Sara Khan", phone: "0300 7654321" });
 });
 
+Deno.test("registerVolunteer records physical_verification_requested when opting into physical verification", async () => {
+  const supabase = testClient();
+  const authUserId = await createAuthUser(supabase);
+  const result = await registerVolunteer(supabase, {
+    authUserId,
+    ...baseInput,
+    email: baseInput.email(),
+    phone: baseInput.phone(),
+    dob: "1999-01-01",
+    idDocType: "cnic",
+    idDocNumber: `35202-${Math.floor(Math.random() * 10000000)}-1`,
+    physicalVerification: true,
+  });
+
+  const { data: volunteer } = await supabase
+    .from("volunteers")
+    .select("physical_verification_requested")
+    .eq("id", result.volunteerId)
+    .single();
+  assertEquals(volunteer!.physical_verification_requested, true);
+});
+
 Deno.test("registerVolunteer rejects a city outside the pak-geodata list", async () => {
   const supabase = testClient();
   const authUserId = await createAuthUser(supabase);

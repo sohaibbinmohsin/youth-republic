@@ -76,6 +76,7 @@ function seed() {
         city: "Lahore",
         institution: "LUMS",
         status: "pending_verification",
+        physical_verification_requested: true,
         created_at: "2026-01-01T00:00:00Z",
       },
       {
@@ -88,6 +89,7 @@ function seed() {
         city: "Karachi",
         institution: "IBA",
         status: "pending_verification",
+        physical_verification_requested: false,
         created_at: "2026-03-01T00:00:00Z",
       },
       {
@@ -145,8 +147,10 @@ Deno.test("listPendingVolunteers returns only pending_verification rows, newest 
   assertEquals(newRow.institution, "IBA");
   assertEquals(newRow.submittedAt, "2026-03-01T00:00:00Z");
   assertEquals(newRow.idDocAttachmentId, "att-new");
+  assertEquals(newRow.physicalVerificationRequested, false);
 
   assertEquals(result.volunteers[1].idDocAttachmentId, null);
+  assertEquals(result.volunteers[1].physicalVerificationRequested, true);
 });
 
 Deno.test("listPendingVolunteers prefers the ready identity document over a pending replacement", async () => {

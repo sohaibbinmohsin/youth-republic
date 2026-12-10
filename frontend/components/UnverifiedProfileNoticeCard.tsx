@@ -6,6 +6,8 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 
 export const SUPPORT_EMAIL = "support@themohsinproject.org";
 export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}`;
+export const PHYSICAL_VERIFICATION_EMAIL = "youth.republic@rizq.org";
+export const PHYSICAL_VERIFICATION_MAILTO = `mailto:${PHYSICAL_VERIFICATION_EMAIL}`;
 
 export function UnverifiedProfileNoticeCard({
   status,
@@ -27,7 +29,7 @@ export function UnverifiedProfileNoticeCard({
       <p>
         Unverified profiles are not considered for applications.{" "}
         {isRejected
-          ? "Please upload a new identity document on your profile to get verified."
+          ? "Please upload a new identity document or verify in person."
           : "Please complete your profile verification so your applications can be considered."}
       </p>
       <Link
@@ -37,7 +39,8 @@ export function UnverifiedProfileNoticeCard({
         {isRejected ? "Update identity document" : "Verify your profile"}
       </Link>
       <p className="verification-notice-card__support">
-        If you&rsquo;re facing difficulty getting verified, reach out to{" "}
+        Prefer in-person verification? Email{" "}
+        <a href={PHYSICAL_VERIFICATION_MAILTO}>{PHYSICAL_VERIFICATION_EMAIL}</a>. Need help? Contact{" "}
         <a href={SUPPORT_MAILTO}>support</a>.
       </p>
     </div>

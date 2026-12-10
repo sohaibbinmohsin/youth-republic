@@ -361,13 +361,21 @@ describe("ApplyForm (dynamic)", () => {
     expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
   });
 
-  it("blocks submit when pending profile details are shown and no verification document has been uploaded", async () => {
+  it("requires either document upload or physical verification checkmark, and submits with physicalVerification when checked", async () => {
+    vi.mocked(edgeFunctions.registerVolunteer).mockResolvedValue({
+      volunteerId: "vol-new",
+      volunteerCode: "YR-2026-000100",
+    });
+    vi.mocked(edgeFunctions.applyToOpportunity).mockResolvedValue({
+      applicationId: "app-new",
+    });
+    const onSuccess = vi.fn();
     const user = userEvent.setup();
     render(
       <ApplyForm
         opportunityId="opp1"
         accessToken="session-token"
-        onSuccess={vi.fn()}
+        onSuccess={onSuccess}
         opportunity={opportunity}
         initialVolunteerProfile={{
           fullName: "Bilal Ahmed",
@@ -394,9 +402,24 @@ describe("ApplyForm (dynamic)", () => {
     await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
     await user.click(screen.getByRole("button", { name: "Submit application" }));
 
-    expect(await screen.findByText("Please upload your CNIC document scan")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Please upload your CNIC document scan, or select in-person verification"),
+    ).toBeInTheDocument();
     expect(edgeFunctions.registerVolunteer).not.toHaveBeenCalled();
-    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("checkbox", { name: /verify my identity in person instead/i }));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await waitFor(() =>
+      expect(edgeFunctions.registerVolunteer).toHaveBeenCalledWith(
+        expect.objectContaining({
+          physicalVerification: true,
+        }),
+        "session-token",
+      ),
+    );
+    expect(edgeFunctions.applyToOpportunity).toHaveBeenCalled();
+    expect(onSuccess).toHaveBeenCalled();
   });
 
   it("shows exact already-applied error message when re-applying", async () => {

@@ -11,11 +11,12 @@ export type ProfileFieldName =
   | "availability"
   | "skills"
   | "interests"
-  | "profile_picture_url";
+  | "profile_picture_url"
+  | "physical_verification_requested";
 
 export interface UpdateProfileFieldInput {
   fieldName: ProfileFieldName;
-  newValue: string | number | string[] | null;
+  newValue: string | number | string[] | boolean | null;
   /** Optional companion branch when updating `institution` atomically. */
   institutionBranch?: string | null;
 }
@@ -44,6 +45,7 @@ const ALLOWED_FIELDS: readonly ProfileFieldName[] = [
   "skills",
   "interests",
   "profile_picture_url",
+  "physical_verification_requested",
 ];
 
 export async function updateProfileField(
@@ -53,6 +55,9 @@ export async function updateProfileField(
 ): Promise<UpdateProfileFieldResult> {
   if (!ALLOWED_FIELDS.includes(input.fieldName)) {
     throw new Error("invalid_field");
+  }
+  if (input.fieldName === "physical_verification_requested" && typeof input.newValue !== "boolean") {
+    throw new Error("invalid_value");
   }
 
   if (input.fieldName === "city") {

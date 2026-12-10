@@ -30,6 +30,11 @@ export function CnicUploadField({
   documentOnFile = null,
   verificationStatus = null,
   rejectionReason: rejectionReasonProp = null,
+  physicalVerification,
+  onPhysicalVerificationChange,
+  physicalVerificationSaving = false,
+  physicalVerificationSaved = false,
+  physicalVerificationError = null,
 }: {
   accessToken: string;
   ownerId?: string;
@@ -42,10 +47,27 @@ export function CnicUploadField({
   verificationStatus?: string | null;
   /** Shown when verificationStatus is `rejected`. */
   rejectionReason?: string | null;
+  /** Whether the volunteer opted into in-person physical verification instead of uploading a scan. */
+  physicalVerification?: boolean;
+  onPhysicalVerificationChange?: (checked: boolean) => void;
+  physicalVerificationSaving?: boolean;
+  physicalVerificationSaved?: boolean;
+  physicalVerificationError?: string | null;
 }) {
   const [error, setError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [internalPhysical, setInternalPhysical] = useState(false);
+
+  const isPhysical = physicalVerification !== undefined ? physicalVerification : internalPhysical;
+
+  function handlePhysicalToggle(checked: boolean) {
+    if (physicalVerification === undefined) {
+      setInternalPhysical(checked);
+    }
+    setError(null);
+    onPhysicalVerificationChange?.(checked);
+  }
 
   const docLabel =
     docType === "passport"
@@ -95,6 +117,10 @@ export function CnicUploadField({
         await fetch(uploadUrl, { method: "PUT", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
         await finalizeAttachment({ attachmentId }, accessToken);
         setUploadedFileName(file.name);
+        if (physicalVerification === undefined) {
+          setInternalPhysical(false);
+        }
+        onPhysicalVerificationChange?.(false);
         onUploaded(attachmentId);
         return attachmentId;
       } catch (err) {
@@ -116,8 +142,10 @@ export function CnicUploadField({
   const fileLabel = uploadedFileName || documentOnFile?.filename || null;
   const badge = replacedThisSession
     ? "Pending verification"
-    : rejected
+    : rejected && !isPhysical
     ? "Rejected"
+    : isPhysical && !verifiedOnFile
+    ? "In-person verification"
     : onFile && !verifiedOnFile
     ? "Pending verification"
     : verifiedOnFile
@@ -152,7 +180,7 @@ export function CnicUploadField({
           <label htmlFor="cnicFile" className="block text-sm font-semibold text-[var(--ink)] mb-0">
             {docLabel}
           </label>
-          <span className={`${verifiedOnFile ? "pill pill--pos" : rejected ? "pill pill--neg" : "pill pill--pend"} text-[0.7rem] py-0.5 px-2 flex-shrink-0`}>
+          <span className={`${verifiedOnFile ? "pill pill--pos" : rejected && !isPhysical ? "pill pill--neg" : "pill pill--pend"} text-[0.7rem] py-0.5 px-2 flex-shrink-0`}>
             {badge}
           </span>
         </div>
@@ -167,11 +195,55 @@ export function CnicUploadField({
           type="file"
           accept="image/*,.pdf"
           onChange={handleFileChange}
-          disabled={uploading}
-          className="block w-full text-sm text-[var(--ink-2)] file:mr-4 file:py-2 file:px-4 file:rounded-md file:border file:border-[var(--line)] file:text-xs file:font-semibold file:bg-[var(--bg)] file:text-[var(--ink)] hover:file:bg-[var(--bg-2)] cursor-pointer"
+          disabled={uploading || isPhysical}
+          className="block w-full text-sm text-[var(--ink-2)] file:mr-4 file:py-2 file:px-4 file:rounded-md file:border file:border-[var(--line)] file:text-xs file:font-semibold file:bg-[var(--bg)] file:text-[var(--ink)] hover:file:bg-[var(--bg-2)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         />
         {uploading && <span className="text-xs text-[var(--ink-2)] animate-pulse flex-shrink-0">Uploading…</span>}
       </div>
+
+      {!verifiedOnFile && (
+        <div className="flex items-start gap-2.5 pt-1">
+          <input
+            id="physicalVerificationOptIn"
+            type="checkbox"
+            checked={isPhysical}
+            disabled={uploading || physicalVerificationSaving}
+            onChange={(e) => handlePhysicalToggle(e.target.checked)}
+            aria-describedby="physicalVerificationOptInHint"
+            className="mt-0.5 h-4 w-4 rounded border-[var(--line)] accent-[var(--brand,#941A80)] cursor-pointer flex-shrink-0"
+          />
+          <div className="text-xs leading-relaxed">
+            <label
+              htmlFor="physicalVerificationOptIn"
+              className="font-medium text-[var(--ink)] cursor-pointer select-none inline-flex items-center gap-2 mb-0"
+            >
+              <span>Verify my identity in person instead</span>
+              {physicalVerificationSaving && (
+                <span className="font-normal text-[var(--ink-2)]">Saving…</span>
+              )}
+              {physicalVerificationSaved && !physicalVerificationSaving && (
+                <span className="font-medium text-green-700">Saved</span>
+              )}
+            </label>
+            <p id="physicalVerificationOptInHint" className="text-[var(--ink-2)] mb-0">
+              Opt for physical verification instead of uploading a document and email{" "}
+              <a
+                href="mailto:youth.republic@rizq.org"
+                className="underline font-medium text-[var(--ink)]"
+              >
+                youth.republic@rizq.org
+              </a>{" "}
+              to arrange it.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {physicalVerificationError && (
+        <p className="text-sm text-red-600 font-medium mb-0" role="alert">
+          {physicalVerificationError}
+        </p>
+      )}
 
       {onFile && (
         <p className={`text-xs font-medium mb-0 ${verifiedOnFile ? "text-green-700" : "text-[var(--ink)]"}`}>
