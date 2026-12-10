@@ -16,13 +16,23 @@ import type { OpportunityDetailRow } from "@/lib/opportunityData";
 import { CustomSelect } from "@/components/CustomSelect";
 import { DateOfBirthInput } from "@/components/DateOfBirthInput";
 import { AutocompleteInput } from "@/components/AutocompleteInput";
+import {
+  InstitutionBranchFields,
+  validateInstitutionSelection,
+} from "@/components/InstitutionBranchFields";
 import { CnicUploadField } from "@/components/CnicUploadField";
 import { GuardianConsentFields, type GuardianConsentValue } from "@/components/GuardianConsentFields";
 import { isMinor } from "@/lib/ageUtils";
 import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
 import { OfficialDocumentHint } from "@/components/OfficialDocumentHint";
-import { INSTITUTIONS, CITIES, PAKISTAN_PROVINCES, COUNTRIES } from "@/lib/formDatasets";
+import {
+  CITIES,
+  FIXED_COUNTRY,
+  findCanonicalCity,
+  findInstitutionByLabel,
+  getProvinceForCity,
+} from "@/lib/formDatasets";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { describeApiError, scrollToFirstFormError } from "@/lib/registrationErrors";
 import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
@@ -39,6 +49,7 @@ export interface VolunteerInitialProfile {
   province?: string;
   country?: string;
   institution?: string;
+  institutionBranch?: string;
   degreeProgram?: string;
   idDocType?: "cnic" | "b_form" | "passport" | string;
   idDocNumber?: string;
@@ -64,6 +75,7 @@ export interface ProfileDraftState {
   province: string;
   city: string;
   institution: string;
+  institutionBranch: string;
   degreeProgram: string;
   idDocType: "cnic" | "b_form" | "passport";
   idDocNumber: string;
@@ -150,16 +162,18 @@ export const ApplyForm = forwardRef<
 
   // 2. Initialize pending profile details draft
   const [profileDraft, setProfileDraft] = useState<ProfileDraftState>(() => {
+    const initialCityMatch = findCanonicalCity(initialProfileDraft?.city ?? profile.city);
     const defaults: ProfileDraftState = {
       fullName: profile.fullName || "",
       email: profile.email || "",
       phone: profile.phone || "",
       dob: profile.dob || "",
       gender: profile.gender || "",
-      country: profile.country || "Pakistan",
-      province: profile.province || "",
-      city: profile.city || "",
+      country: FIXED_COUNTRY,
+      province: initialCityMatch?.secondary || "",
+      city: initialCityMatch?.label || "",
       institution: profile.institution || "",
+      institutionBranch: profile.institutionBranch || "",
       degreeProgram: profile.degreeProgram || "",
       idDocType: (profile.idDocType as "cnic" | "b_form" | "passport") || "cnic",
       idDocNumber: profile.idDocNumber || "",
@@ -174,9 +188,18 @@ export const ApplyForm = forwardRef<
 
     if (initialProfileDraft && typeof initialProfileDraft === "object") {
       Object.assign(defaults, initialProfileDraft);
+      const draftCityMatch = findCanonicalCity(defaults.city);
+      defaults.country = FIXED_COUNTRY;
+      defaults.city = draftCityMatch?.label || defaults.city;
+      defaults.province = draftCityMatch?.secondary || "";
     }
     return defaults;
   });
+
+  const [isOtherInstitution, setIsOtherInstitution] = useState(
+    Boolean(profileDraft.institution.trim() && !findInstitutionByLabel(profileDraft.institution)),
+  );
+  const [isOtherBranch, setIsOtherBranch] = useState(false);
 
   const [filesByField, setFilesByField] = useState<Record<string, File[]>>({});
   const [error, setError] = useState<string | null>(null);
@@ -422,10 +445,19 @@ export const ApplyForm = forwardRef<
         if (!profileDraft.phone.trim()) currentErrors.phone = "Phone number is required";
         if (!profileDraft.dob.trim()) currentErrors.dob = "Date of birth is required";
         if (!profileDraft.gender.trim()) currentErrors.gender = "Gender is required";
-        if (!profileDraft.country.trim()) currentErrors.country = "Country is required";
-        if (!profileDraft.province.trim()) currentErrors.province = "Province is required";
-        if (!profileDraft.city.trim()) currentErrors.city = "City is required";
-        if (!profileDraft.institution.trim()) currentErrors.institution = "Institution is required";
+        if (!profileDraft.city.trim()) {
+          currentErrors.city = "City is required";
+        } else if (!findCanonicalCity(profileDraft.city)) {
+          currentErrors.city = "Please select a city from the list";
+        }
+        const instCheck = validateInstitutionSelection(
+          profileDraft.institution,
+          profileDraft.institutionBranch,
+          isOtherInstitution,
+          isOtherBranch,
+        );
+        if (instCheck.institutionError) currentErrors.institution = instCheck.institutionError;
+        if (instCheck.branchError) currentErrors.institutionBranch = instCheck.branchError;
         if (!profileDraft.degreeProgram.trim()) currentErrors.degreeProgram = "Degree program is required";
         if (!profileDraft.idDocNumber.trim()) {
           currentErrors.idDocNumber = "ID document number is required";
@@ -508,6 +540,11 @@ export const ApplyForm = forwardRef<
         const currentUserId = authData.user?.id || authUserId;
 
         if (!profile.id) {
+          const canonicalCity = findCanonicalCity(profileDraft.city);
+          const resolvedCity = canonicalCity?.label ?? profileDraft.city.trim();
+          const resolvedProvince = canonicalCity?.secondary ?? getProvinceForCity(resolvedCity);
+          const trimmedBranch = profileDraft.institutionBranch.trim();
+
           await registerVolunteer(
             {
               fullName: profileDraft.fullName.trim(),
@@ -515,10 +552,11 @@ export const ApplyForm = forwardRef<
               phone: profileDraft.phone.trim(),
               dob: profileDraft.dob,
               gender: profileDraft.gender,
-              city: profileDraft.city.trim(),
-              province: profileDraft.province.trim(),
-              country: profileDraft.country.trim(),
+              city: resolvedCity,
+              province: resolvedProvince,
+              country: FIXED_COUNTRY,
               institution: profileDraft.institution.trim(),
+              ...(trimmedBranch ? { institutionBranch: trimmedBranch } : {}),
               degreeProgram: profileDraft.degreeProgram.trim(),
               idDocType: profileDraft.idDocType,
               idDocNumber: profileDraft.idDocNumber.trim(),
@@ -754,65 +792,89 @@ export const ApplyForm = forwardRef<
             </div>
           </div>
 
-          <div className="grid-2">
-            <div className={`field ${fieldErrors.country ? "has-error" : ""}`}>
-              <label htmlFor="a-country">Country *</label>
-              <AutocompleteInput
-                id="a-country"
-                value={profileDraft.country}
-                dataset={COUNTRIES}
-                onChange={(val) => setProfileField("country", val)}
-                placeholder="Select or type country…"
-              />
-              {fieldErrors.country && <p className="field__error">{fieldErrors.country}</p>}
-            </div>
-
-            <div className={`field ${fieldErrors.province ? "has-error" : ""}`}>
-              <label htmlFor="a-province">Province / State *</label>
-              {profileDraft.country.toLowerCase() === "pakistan" ? (
-                <AutocompleteInput
-                  id="a-province"
-                  value={profileDraft.province}
-                  dataset={PAKISTAN_PROVINCES}
-                  onChange={(val) => setProfileField("province", val)}
-                  placeholder="Select province…"
-                />
-              ) : (
-                <input
-                  id="a-province"
-                  value={profileDraft.province}
-                  onChange={(e) => setProfileField("province", e.target.value)}
-                  placeholder="Province or State"
-                />
-              )}
-              {fieldErrors.province && <p className="field__error">{fieldErrors.province}</p>}
-            </div>
-          </div>
-
-          <div className="grid-2">
+          <div className="grid-3">
             <div className={`field ${fieldErrors.city ? "has-error" : ""}`}>
               <label htmlFor="a-city">City *</label>
               <AutocompleteInput
                 id="a-city"
+                strict
+                showDefaultSuggestions
                 value={profileDraft.city}
                 dataset={CITIES}
-                onChange={(val) => setProfileField("city", val)}
-                placeholder="Select or type city…"
+                onChange={(val) => {
+                  const matched = findCanonicalCity(val);
+                  setProfileField("city", val);
+                  setProfileField("province", matched ? matched.secondary ?? "" : "");
+                  setProfileField("country", FIXED_COUNTRY);
+                }}
+                onSelectItem={(item) => {
+                  setProfileField("city", item.label);
+                  setProfileField("province", item.secondary ?? getProvinceForCity(item.label));
+                  setProfileField("country", FIXED_COUNTRY);
+                }}
+                onInvalidBlur={() => {
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    city: "Please select a city from the list",
+                  }));
+                }}
+                emptyMessage="No matching city found. Please select from the list."
+                placeholder="Search and select city…"
+                hasError={Boolean(fieldErrors.city)}
               />
               {fieldErrors.city && <p className="field__error">{fieldErrors.city}</p>}
             </div>
 
-            <div className={`field ${fieldErrors.institution ? "has-error" : ""}`}>
-              <label htmlFor="a-institution">Institution / University *</label>
-              <AutocompleteInput
-                id="a-institution"
-                value={profileDraft.institution}
-                dataset={INSTITUTIONS}
-                onChange={(val) => setProfileField("institution", val)}
-                placeholder="Select or type institution…"
+            <div className={`field ${fieldErrors.province ? "has-error" : ""}`}>
+              <label htmlFor="a-province">Province *</label>
+              <input
+                id="a-province"
+                type="text"
+                readOnly
+                value={profileDraft.province}
+                placeholder="Auto-filled from city"
+                className="input-readonly"
               />
-              {fieldErrors.institution && <p className="field__error">{fieldErrors.institution}</p>}
+              {fieldErrors.province && <p className="field__error">{fieldErrors.province}</p>}
             </div>
+
+            <div className={`field ${fieldErrors.country ? "has-error" : ""}`}>
+              <label htmlFor="a-country">Country *</label>
+              <input
+                id="a-country"
+                type="text"
+                readOnly
+                value={FIXED_COUNTRY}
+                className="input-readonly"
+              />
+              {fieldErrors.country && <p className="field__error">{fieldErrors.country}</p>}
+            </div>
+          </div>
+
+          <div className="grid-2">
+            <InstitutionBranchFields
+              id="a-institution"
+              institution={profileDraft.institution}
+              institutionBranch={profileDraft.institutionBranch}
+              institutionLabel="Institution"
+              showRequiredAsterisk
+              institutionError={fieldErrors.institution}
+              branchError={fieldErrors.institutionBranch}
+              onClearError={(field) => {
+                setFieldErrors((prev) => {
+                  if (!prev[field]) return prev;
+                  const next = { ...prev };
+                  delete next[field];
+                  return next;
+                });
+              }}
+              onChange={(next) => {
+                setProfileField("institution", next.institution);
+                setProfileField("institutionBranch", next.institutionBranch);
+                setIsOtherInstitution(next.isOtherInstitution);
+                setIsOtherBranch(next.isOtherBranch);
+              }}
+            />
           </div>
 
           <div className={`field ${fieldErrors.degreeProgram ? "has-error" : ""}`}>
@@ -821,7 +883,7 @@ export const ApplyForm = forwardRef<
               id="a-degree"
               value={profileDraft.degreeProgram}
               onChange={(e) => setProfileField("degreeProgram", e.target.value)}
-              placeholder="e.g. BS Computer Science, A-Levels, FSc"
+              placeholder="e.g. O-Levels, A-Levels, FSc, BS Computer Science"
             />
             {fieldErrors.degreeProgram && <p className="field__error">{fieldErrors.degreeProgram}</p>}
           </div>

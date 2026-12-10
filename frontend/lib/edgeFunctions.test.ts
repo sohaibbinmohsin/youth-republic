@@ -205,11 +205,11 @@ describe("updateProfileField", () => {
     expect(JSON.parse(init.body)).toEqual({ fieldName: "degree_program", newValue: "BS Computer Science" });
   });
 
-  it("posts gender, province, and country updates", async () => {
+  it("posts gender, city, and institution_branch updates", async () => {
     for (const [fieldName, newValue] of [
       ["gender", "female"],
-      ["province", "Punjab"],
-      ["country", "Pakistan"],
+      ["city", "Lahore"],
+      ["institution_branch", "Johar Town Boys' Campus"],
     ] as const) {
       (fetch as ReturnType<typeof vi.fn>).mockClear();
       (fetch as ReturnType<typeof vi.fn>).mockResolvedValue(

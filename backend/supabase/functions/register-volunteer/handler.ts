@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { resolvePakistanCity } from "../_shared/pakGeo.ts";
 
 export interface RegisterVolunteerInput {
   authUserId: string;
@@ -8,9 +9,10 @@ export interface RegisterVolunteerInput {
   dob: string;
   gender: string;
   city: string;
-  province: string;
-  country: string;
+  province?: string;
+  country?: string;
   institution: string;
+  institutionBranch?: string | null;
   degreeProgram: string;
   idDocType?: "cnic" | "b_form" | "passport";
   idDocNumber?: string;
@@ -67,6 +69,20 @@ export async function registerVolunteer(
   supabase: SupabaseClient,
   input: RegisterVolunteerInput,
 ): Promise<RegisterVolunteerResult> {
+  const resolvedLocation = resolvePakistanCity(input.city);
+  if (!resolvedLocation) {
+    throw new Error("invalid_city");
+  }
+
+  const trimmedInstitution = typeof input.institution === "string" ? input.institution.trim() : "";
+  if (!trimmedInstitution) {
+    throw new Error("invalid_institution");
+  }
+  const trimmedBranch =
+    typeof input.institutionBranch === "string" && input.institutionBranch.trim() !== ""
+      ? input.institutionBranch.trim()
+      : null;
+
   const { data: minorCheck, error: minorCheckError } = await supabase
     .rpc("volunteer_is_minor", { v_dob: input.dob });
   if (minorCheckError) throw minorCheckError;
@@ -128,10 +144,11 @@ export async function registerVolunteer(
       phone: input.phone,
       dob: input.dob,
       gender: input.gender,
-      city: input.city,
-      province: input.province,
-      country: input.country,
-      institution: input.institution,
+      city: resolvedLocation.city,
+      province: resolvedLocation.province,
+      country: resolvedLocation.country,
+      institution: trimmedInstitution,
+      institution_branch: trimmedBranch,
       degree_program: input.degreeProgram,
       id_doc_type: input.idDocType ?? (isMinor ? "b_form" : "cnic"),
       id_doc_number: input.idDocNumber ?? null,
@@ -175,7 +192,7 @@ export async function registerVolunteer(
       .eq("id", input.idDocAttachmentId);
   }
 
-  await flagNearDuplicatesIfAny(supabase, data.id, input.fullName, input.city, input.email);
+  await flagNearDuplicatesIfAny(supabase, data.id, input.fullName, resolvedLocation.city, input.email);
 
   return { volunteerId: data.id, volunteerCode: data.volunteer_code };
 }

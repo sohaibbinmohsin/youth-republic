@@ -92,7 +92,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
       try {
         const query = supabase
           .from("volunteers")
-          .select("id, auth_user_id, full_name, email, phone, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, physical_verification_requested, guardian_name, guardian_contact, guardian_consent_at, emergency_contact, status")
+          .select("id, auth_user_id, full_name, email, phone, dob, gender, city, province, country, institution, institution_branch, degree_program, id_doc_type, id_doc_number, physical_verification_requested, guardian_name, guardian_contact, guardian_consent_at, emergency_contact, status")
           .eq("auth_user_id", authUser.id);
 
         const res = typeof (query as any).maybeSingle === "function"
@@ -141,6 +141,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             province: v.province || "",
             country: v.country || "Pakistan",
             institution: v.institution || "",
+            institutionBranch: v.institution_branch || "",
             degreeProgram: v.degree_program || "",
             idDocType: v.id_doc_type || "cnic",
             idDocNumber: v.id_doc_number || "",

@@ -323,3 +323,49 @@ Deno.test("registerVolunteer records physical_verification_requested when opting
     .single();
   assertEquals(volunteer!.physical_verification_requested, true);
 });
+
+Deno.test("registerVolunteer rejects a city outside the pak-geodata list", async () => {
+  const supabase = testClient();
+  const authUserId = await createAuthUser(supabase);
+  await assertRejects(
+    () =>
+      registerVolunteer(supabase, {
+        authUserId,
+        ...baseInput,
+        city: "Atlantis",
+        email: baseInput.email(),
+        phone: baseInput.phone(),
+        dob: "1999-01-01",
+      }),
+    Error,
+    "invalid_city",
+  );
+});
+
+Deno.test("registerVolunteer derives canonical province, forces Pakistan, and stores institutionBranch", async () => {
+  const supabase = testClient();
+  const authUserId = await createAuthUser(supabase);
+  const result = await registerVolunteer(supabase, {
+    authUserId,
+    ...baseInput,
+    city: "karachi",
+    province: "Wrong Province",
+    country: "Dubai",
+    institution: "Beaconhouse School System",
+    institutionBranch: "Johar Town Boys' Campus",
+    email: baseInput.email(),
+    phone: baseInput.phone(),
+    dob: "1999-01-01",
+  });
+
+  const { data: volunteer } = await supabase
+    .from("volunteers")
+    .select("city, province, country, institution, institution_branch")
+    .eq("id", result.volunteerId)
+    .single();
+  assertEquals(volunteer!.city, "Karachi");
+  assertEquals(volunteer!.province, "Sindh");
+  assertEquals(volunteer!.country, "Pakistan");
+  assertEquals(volunteer!.institution, "Beaconhouse School System");
+  assertEquals(volunteer!.institution_branch, "Johar Town Boys' Campus");
+});

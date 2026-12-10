@@ -56,6 +56,7 @@ export interface RegisterVolunteerPayload {
   province: string;
   country: string;
   institution: string;
+  institutionBranch?: string | null;
   degreeProgram: string;
   idDocType?: "cnic" | "b_form" | "passport";
   idDocNumber?: string;
@@ -129,9 +130,8 @@ export interface UpdateProfileFieldPayload {
   fieldName:
     | "gender"
     | "city"
-    | "province"
-    | "country"
     | "institution"
+    | "institution_branch"
     | "degree_program"
     | "graduation_year"
     | "availability"
@@ -139,10 +139,14 @@ export interface UpdateProfileFieldPayload {
     | "interests"
     | "profile_picture_url"
     | "physical_verification_requested";
-  newValue: string | number | string[] | boolean;
+  newValue: string | number | string[] | boolean | null;
+  institutionBranch?: string | null;
 }
 export interface UpdateProfileFieldResponse {
   volunteerId: string;
+  city?: string;
+  province?: string;
+  country?: string;
 }
 export function updateProfileField(payload: UpdateProfileFieldPayload, accessToken: string) {
   return callFunction<UpdateProfileFieldResponse>("update-profile-field", payload, accessToken);
@@ -243,6 +247,7 @@ export interface Portfolio {
     volunteerCode: string;
     city: string;
     institution: string;
+    institutionBranch?: string | null;
     chapterName: string | null;
     memberSince: string;
     status: string; // pending_verification | active | inactive | rejected

@@ -121,7 +121,7 @@ Deno.test("exportVolunteersCsv includes a header row and one row per volunteer l
   const csv = await exportVolunteersCsv(supabase, volunteersReadClaims(orgId), orgId);
   const lines = csv.trim().split("\n");
 
-  assertEquals(lines[0], "volunteer_code,full_name,email,phone,city,province,institution,status");
+  assertEquals(lines[0], "volunteer_code,full_name,email,phone,city,province,institution,institution_branch,status");
   assertEquals(lines.length, 2);
   assertEquals(lines[1].includes(volunteer!.volunteer_code), true);
 });

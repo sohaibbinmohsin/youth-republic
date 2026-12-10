@@ -232,7 +232,10 @@ describe("ApplyForm (dynamic)", () => {
     expect(screen.getByLabelText("Date of birth *")).toBeInTheDocument();
     expect(screen.getByLabelText("Gender *")).toBeInTheDocument();
     expect(screen.getByLabelText("City *")).toBeInTheDocument();
-    expect(screen.getByLabelText("Institution / University *")).toBeInTheDocument();
+    expect(screen.getByLabelText("Province *")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Country *")).toHaveValue("Pakistan");
+    expect(screen.getByLabelText("Country *")).toHaveAttribute("readonly");
+    expect(screen.getByLabelText("Institution *")).toBeInTheDocument();
     expect(screen.getByLabelText("Degree program *")).toBeInTheDocument();
     expect(screen.getByLabelText(/CNIC number/i)).toBeInTheDocument();
     expect(screen.getAllByText("Must match your official document.")).toHaveLength(3);
