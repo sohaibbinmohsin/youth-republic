@@ -248,6 +248,8 @@ export const ApplyForm = forwardRef<
           .select("chapter_id")
           .eq("volunteer_id", profile.id!)
           .eq("organization_id", orgId)
+          .order("linked_at", { ascending: false })
+          .limit(1)
           .maybeSingle();
         if (cancelled) return;
         const linkedChapterId = (data as { chapter_id?: string | null } | null)?.chapter_id;

@@ -6,6 +6,25 @@ import * as edgeFunctions from "@/lib/edgeFunctions";
 import { UNVERIFIED_APPLY_MESSAGE } from "@/lib/emailVerification";
 import type { OpportunityDetailRow } from "@/lib/opportunityData";
 
+const { mockMaybeSingle } = vi.hoisted(() => ({
+  mockMaybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+}));
+
+function createSelectChain() {
+  const chain: {
+    eq: ReturnType<typeof vi.fn>;
+    order: ReturnType<typeof vi.fn>;
+    limit: ReturnType<typeof vi.fn>;
+    maybeSingle: typeof mockMaybeSingle;
+  } = {
+    eq: vi.fn(() => chain),
+    order: vi.fn(() => chain),
+    limit: vi.fn(() => chain),
+    maybeSingle: mockMaybeSingle,
+  };
+  return chain;
+}
+
 vi.mock("@/lib/supabase/browserClient", () => ({
   getBrowserSupabaseClient: vi.fn(() => ({
     auth: {
@@ -13,11 +32,7 @@ vi.mock("@/lib/supabase/browserClient", () => ({
     },
     from: vi.fn(() => ({
       upsert: vi.fn().mockResolvedValue({ error: null }),
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-        })),
-      })),
+      select: vi.fn(() => createSelectChain()),
       insert: vi.fn().mockResolvedValue({ error: null }),
       update: vi.fn(() => ({
         eq: vi.fn().mockResolvedValue({ error: null }),
@@ -488,6 +503,7 @@ describe("ApplyForm (chapter affiliation)", () => {
   beforeEach(() => {
     localStorage.clear();
     vi.mocked(edgeFunctions.applyToOpportunity).mockReset();
+    mockMaybeSingle.mockReset().mockResolvedValue({ data: null, error: null });
   });
 
   it("does not render chapter affiliation question when org_chapters is empty/undefined and submits without it", async () => {
@@ -696,6 +712,61 @@ describe("ApplyForm (chapter affiliation)", () => {
       );
       expect(onSuccess).toHaveBeenCalled();
     });
+  });
+
+  it("pre-fills Yes and chapter from volunteer_chapter_link when initialChapterId is omitted", async () => {
+    mockMaybeSingle.mockResolvedValueOnce({ data: { chapter_id: "ch-isb" }, error: null });
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByLabelText("Yes")).toBeChecked();
+      expect(screen.getByRole("combobox", { name: /Which chapter\?/i })).toHaveTextContent("Islamabad Chapter");
+    });
+  });
+
+  it("ignores inactive/missing initialChapterId or linkedChapterId that is not in org_chapters", async () => {
+    mockMaybeSingle.mockResolvedValueOnce({ data: { chapter_id: "ch-inactive" }, error: null });
+
+    const { rerender } = render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(mockMaybeSingle).toHaveBeenCalled();
+    });
+    expect(screen.getByLabelText("Yes")).not.toBeChecked();
+    expect(screen.getByLabelText("No")).not.toBeChecked();
+    expect(screen.queryByRole("combobox", { name: /Which chapter\?/i })).not.toBeInTheDocument();
+
+    rerender(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+        initialChapterId="ch-nonexistent"
+      />,
+    );
+
+    expect(screen.getByLabelText("Yes")).not.toBeChecked();
+    expect(screen.getByLabelText("No")).not.toBeChecked();
+    expect(screen.queryByRole("combobox", { name: /Which chapter\?/i })).not.toBeInTheDocument();
   });
 });
 
