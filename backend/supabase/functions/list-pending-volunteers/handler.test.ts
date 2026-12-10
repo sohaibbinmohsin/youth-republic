@@ -131,11 +131,11 @@ Deno.test("listPendingVolunteers rejects a caller without canVerifyIdentity", as
   );
 });
 
-Deno.test("listPendingVolunteers returns only pending_verification rows, newest first, with the joined identity_doc attachment id", async () => {
+Deno.test("listPendingVolunteers returns only pending_verification rows that have an identity document on file, newest first", async () => {
   const result = await listPendingVolunteers(seed(), claims(), {});
 
-  assertEquals(result.total, 2);
-  assertEquals(result.volunteers.map((v) => v.id), ["v-new", "v-old"]);
+  assertEquals(result.total, 1);
+  assertEquals(result.volunteers.map((v) => v.id), ["v-new"]);
 
   const newRow = result.volunteers[0];
   assertEquals(newRow.volunteerCode, "VOL-2026-000002");
@@ -148,16 +148,13 @@ Deno.test("listPendingVolunteers returns only pending_verification rows, newest 
   assertEquals(newRow.submittedAt, "2026-03-01T00:00:00Z");
   assertEquals(newRow.idDocAttachmentId, "att-new");
   assertEquals(newRow.physicalVerificationRequested, false);
-
-  assertEquals(result.volunteers[1].idDocAttachmentId, null);
-  assertEquals(result.volunteers[1].physicalVerificationRequested, true);
 });
 
-Deno.test("listPendingVolunteers prefers the ready identity document over a pending replacement", async () => {
+Deno.test("listPendingVolunteers excludes volunteers with only a pending unfinalized upload and prefers the ready document", async () => {
   const db = makeDb({
     volunteers: [
       {
-        id: "v1",
+        id: "v-ready",
         volunteer_code: "YR-2026-000010",
         full_name: "Retry Volunteer",
         dob: "2002-02-02",
@@ -168,13 +165,28 @@ Deno.test("listPendingVolunteers prefers the ready identity document over a pend
         status: "pending_verification",
         created_at: "2026-04-01T00:00:00Z",
       },
+      {
+        id: "v-unfinalized",
+        volunteer_code: "YR-2026-000012",
+        full_name: "Unfinalized Upload",
+        dob: "2002-02-02",
+        id_doc_type: "cnic",
+        id_doc_number: "35202-6666666-6",
+        city: "Lahore",
+        institution: "PU",
+        status: "pending_verification",
+        created_at: "2026-04-02T00:00:00Z",
+      },
     ],
     attachments: [
-      { id: "att-pending", owner_id: "v1", owner_type: "volunteer", domain: "identity_doc", status: "pending" },
-      { id: "att-ready", owner_id: "v1", owner_type: "volunteer", domain: "identity_doc", status: "ready" },
+      { id: "att-pending", owner_id: "v-ready", owner_type: "volunteer", domain: "identity_doc", status: "pending" },
+      { id: "att-ready", owner_id: "v-ready", owner_type: "volunteer", domain: "identity_doc", status: "ready" },
+      { id: "att-incomplete", owner_id: "v-unfinalized", owner_type: "volunteer", domain: "identity_doc", status: "pending" },
     ],
   });
   const result = await listPendingVolunteers(db, claims(), {});
+  assertEquals(result.total, 1);
+  assertEquals(result.volunteers.map((v) => v.id), ["v-ready"]);
   assertEquals(result.volunteers[0].idDocAttachmentId, "att-ready");
 });
 

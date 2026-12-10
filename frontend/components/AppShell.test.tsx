@@ -187,6 +187,29 @@ describe("AppShell", () => {
     expect(avatarBtn.textContent?.length).toBe(2);
   });
 
+  it("uses first letter of first and last word for 3+ word names in header avatar", async () => {
+    mockGetSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: "user-multi",
+            email: "sohaib@example.com",
+            user_metadata: { full_name: "Sohaib Bin Mohsin" },
+          },
+        },
+      },
+    });
+
+    render(
+      <AppShell>
+        <p>page content</p>
+      </AppShell>,
+    );
+
+    const avatarBtn = await screen.findByRole("button", { name: "User menu" });
+    expect(avatarBtn).toHaveTextContent("SM");
+  });
+
   it("renders 'Opportunities' link instead of 'My Portfolio' when already on portfolio page", async () => {
     mockPathname = "/portfolio";
     mockGetSession.mockResolvedValueOnce({

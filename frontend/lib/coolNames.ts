@@ -99,9 +99,12 @@ export function getAvatarInitials(nameOrEmail?: string | null): string {
     return userPart.slice(0, 2).toUpperCase();
   }
 
-  const parts = nameOrEmail.trim().split(/\s+/);
+  const parts = nameOrEmail
+    .trim()
+    .split(/\s+/)
+    .filter((p) => p.length > 0 && !p.startsWith("#"));
   if (parts.length >= 2) {
-    return (parts[0][0] + parts[1][0]).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
   }
-  return nameOrEmail.slice(0, 2).toUpperCase();
+  return (parts[0] ?? nameOrEmail).slice(0, 2).toUpperCase();
 }
