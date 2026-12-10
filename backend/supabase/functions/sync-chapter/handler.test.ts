@@ -5,6 +5,7 @@ import { syncChapter } from "./handler.ts";
 
 function makeMockSupabase(existing: Record<string, unknown> | null = null) {
   const upserted: Record<string, unknown>[] = [];
+  const upsertOptions: Array<Record<string, unknown> | undefined> = [];
   const supabase = {
     from: (_table: string) => ({
       select: () => ({
@@ -12,13 +13,14 @@ function makeMockSupabase(existing: Record<string, unknown> | null = null) {
           maybeSingle: () => Promise.resolve({ data: existing, error: null }),
         }),
       }),
-      upsert: (row: Record<string, unknown>) => {
+      upsert: (row: Record<string, unknown>, options?: Record<string, unknown>) => {
         upserted.push(row);
+        upsertOptions.push(options);
         return Promise.resolve({ error: null });
       },
     }),
   } as unknown as SupabaseClient;
-  return { supabase, upserted };
+  return { supabase, upserted, upsertOptions };
 }
 
 const ownerClaims: StaffClaims = {
@@ -90,5 +92,99 @@ Deno.test("syncChapter allows chapter-scoped chapters:write holder for matching 
       }),
     Error,
     "forbidden",
+  );
+});
+
+Deno.test("syncChapter upserts with onConflict id and preserves existing branding when omitted", async () => {
+  const { supabase, upserted, upsertOptions } = makeMockSupabase({
+    logo_url: "https://cdn.example.com/existing-logo.png",
+    about: "Existing about",
+    city: "Karachi",
+    status: "active",
+  });
+
+  const result = await syncChapter(supabase, ownerClaims, {
+    chapterId: "ch-1",
+    organizationId: "org-1",
+    name: "Karachi Chapter",
+    city: "Karachi",
+    status: "inactive",
+  });
+
+  assertEquals(result, { chapterId: "ch-1" });
+  assertEquals(upsertOptions[0], { onConflict: "id" });
+  assertEquals(upserted[0], {
+    id: "ch-1",
+    organization_id: "org-1",
+    name: "Karachi Chapter",
+    city: "Karachi",
+    status: "inactive",
+    logo_url: "https://cdn.example.com/existing-logo.png",
+    about: "Existing about",
+  });
+});
+
+Deno.test("syncChapter rejects missing chapterId, organizationId, or name", async () => {
+  const { supabase } = makeMockSupabase();
+
+  await assertRejects(
+    () =>
+      syncChapter(supabase, ownerClaims, {
+        chapterId: "",
+        organizationId: "org-1",
+        name: "Lahore",
+      }),
+    Error,
+    "invalid_input",
+  );
+
+  await assertRejects(
+    () =>
+      syncChapter(supabase, ownerClaims, {
+        chapterId: "ch-1",
+        organizationId: "   ",
+        name: "Lahore",
+      }),
+    Error,
+    "invalid_input",
+  );
+
+  await assertRejects(
+    () =>
+      syncChapter(supabase, ownerClaims, {
+        chapterId: "ch-1",
+        organizationId: "org-1",
+        name: "   ",
+      }),
+    Error,
+    "invalid_input",
+  );
+});
+
+Deno.test("syncChapter rejects invalid status values", async () => {
+  const { supabase } = makeMockSupabase();
+
+  await assertRejects(
+    () =>
+      syncChapter(supabase, ownerClaims, {
+        chapterId: "ch-1",
+        organizationId: "org-1",
+        name: "Lahore",
+        status: "archived" as never,
+      }),
+    Error,
+    "invalid_status",
+  );
+
+  await assertRejects(
+    () =>
+      syncChapter(supabase, ownerClaims, {
+        chapterId: "ch-1",
+        organizationId: "org-1",
+        name: "Lahore",
+        status: null as never,
+      }),
+    Error,
+    "invalid_status",
   );
 });
