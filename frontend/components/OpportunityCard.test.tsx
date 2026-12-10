@@ -422,4 +422,45 @@ describe("OpportunityCard", () => {
     expect(monogramSpan).toHaveTextContent("RF");
     expect(container.querySelector("img.org-avatar-overlap")).toBeNull();
   });
+
+  it("shows chapter name and logo instead of org name and logo when chapterName is set", () => {
+    const { container } = render(
+      <OpportunityCard
+        opportunity={{
+          id: "opp-chapter",
+          name: "Campus Blood Drive",
+          type: "health",
+          organizationName: "Youth Republic",
+          organizationLogoUrl: "https://assets.yr.org/logos/yr.png",
+          chapterName: "LUMS Chapter",
+          chapterLogoUrl: "https://assets.yr.org/logos/lums.png",
+          computedStatus: "open",
+        }}
+      />,
+    );
+    const logoImg = container.querySelector("img.org-avatar-overlap") as HTMLImageElement;
+    expect(logoImg).toBeInTheDocument();
+    expect(logoImg.getAttribute("src")).toBe("https://assets.yr.org/logos/lums.png");
+    expect(container.querySelector(".org-name-overlap-badge")).toHaveTextContent("LUMS Chapter");
+  });
+
+  it("falls back to chapter monogram when chapterName is set without chapterLogoUrl", () => {
+    const { container } = render(
+      <OpportunityCard
+        opportunity={{
+          id: "opp-chapter-nologo",
+          name: "Campus Food Drive",
+          type: "community",
+          organizationName: "Youth Republic",
+          organizationLogoUrl: "https://assets.yr.org/logos/yr.png",
+          chapterName: "Lahore Chapter",
+          chapterLogoUrl: null,
+          computedStatus: "open",
+        }}
+      />,
+    );
+    expect(container.querySelector("img.org-avatar-overlap")).toBeNull();
+    expect(container.querySelector("span.org-avatar-overlap")).toHaveTextContent("LC");
+    expect(container.querySelector(".org-name-overlap-badge")).toHaveTextContent("Lahore Chapter");
+  });
 });

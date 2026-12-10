@@ -18,6 +18,8 @@ export interface OpportunitySummary {
   organizationName: string;
   organizationLogoUrl?: string | null;
   organizationBrandColor?: string | null;
+  chapterName?: string | null;
+  chapterLogoUrl?: string | null;
   coverImageUrl?: string | null;
   description?: string | null;
   computedStatus?: string;
@@ -41,7 +43,12 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
   const [imgLoaded, setImgLoaded] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  const orgConf = getOrgConfig(opportunity.organizationName);
+  const chapterName = opportunity.chapterName?.trim();
+  const displayName = chapterName || opportunity.organizationName;
+  const displayLogoUrl = chapterName
+    ? (opportunity.chapterLogoUrl ?? null)
+    : (opportunity.organizationLogoUrl ?? null);
+  const orgConf = getOrgConfig(displayName);
 
   const status = opportunity.computedStatus ?? "open";
   const isDeadlinePassed = opportunity.applicationDeadline
@@ -128,13 +135,13 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
           </div>
         )}
 
-        {/* Unclipped Square Squircle Avatar + Organization Name Badge */}
+        {/* Unclipped Square Squircle Avatar + Organization/Chapter Name Badge */}
         <div className="media-org-overlap">
-          {isDisplayableLogo(opportunity.organizationLogoUrl) ? (
+          {isDisplayableLogo(displayLogoUrl) ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={opportunity.organizationLogoUrl}
-              alt={opportunity.organizationName ? `${opportunity.organizationName} logo` : "Organization logo"}
+              src={displayLogoUrl}
+              alt={displayName ? `${displayName} logo` : "Organization logo"}
               className="org-avatar-overlap"
               style={{ background: "#FFFFFF", objectFit: "contain", padding: "2px" }}
             />
@@ -146,7 +153,7 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
               {orgConf.monogram}
             </span>
           )}
-          <span className="org-name-overlap-badge">{opportunity.organizationName}</span>
+          <span className="org-name-overlap-badge">{displayName}</span>
         </div>
       </div>
 

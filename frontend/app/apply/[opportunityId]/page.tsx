@@ -8,6 +8,7 @@ import { ApplyForm, type ApplyFormHandle, type VolunteerInitialProfile } from "@
 import { recordReturnUrl } from "@/lib/returnUrl";
 import {
   fetchOpportunityClient,
+  resolveOpportunityPresenter,
   type OpportunityDetailRow,
   TYPE_CONFIG,
   formatOpportunityDates,
@@ -224,13 +225,8 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
     return <ApplyLoading />;
   }
 
-  const org = opportunity.organizations ?? {
-    name: "Youth Republic Partner",
-    brand_color: "#8A7A10",
-    about: null,
-    logo_url: null,
-  };
-  const orgColor = org.brand_color ?? "#8A7A10";
+  const presenter = resolveOpportunityPresenter(opportunity);
+  const orgColor = presenter.brandColor ?? "#8A7A10";
 
   const typeConf = TYPE_CONFIG[opportunity.type.toLowerCase()] ?? {
     label: opportunity.type
@@ -261,14 +257,14 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
     <>
       <h3>You’re applying to</h3>
       <div className="pcard__id" style={{ marginBottom: ".9rem" }}>
-        <OrgAvatar name={org.name} logoUrl={org.logo_url} color={orgColor} size="md" />
+        <OrgAvatar name={presenter.name} logoUrl={presenter.logoUrl} color={orgColor} size="md" />
 
         <div>
           <div className="pcard__name" id="as-name">
             {opportunity.name}
           </div>
           <div className="pcard__org" id="as-org">
-            {org.name}
+            {presenter.name}
           </div>
         </div>
       </div>
@@ -376,7 +372,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             <strong id="applyOppName">
               {opportunity.name}
             </strong>{" "}
-            by <span id="applyOppOrg">{org.name}</span>.
+            by <span id="applyOppOrg">{presenter.name}</span>.
           </p>
 
           {isOpen && volunteerProfile && volunteerProfile.status !== "active" && (

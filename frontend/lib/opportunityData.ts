@@ -10,6 +10,13 @@ export interface OpportunityOrganization {
   slug?: string;
 }
 
+export interface OpportunityChapter {
+  id: string;
+  name: string;
+  logo_url?: string | null;
+  about?: string | null;
+}
+
 export interface OpportunityDetailRow {
   id: string;
   name: string;
@@ -31,9 +38,53 @@ export interface OpportunityDetailRow {
   status_override: string | null;
   deactivated_at: string | null;
   organization_id: string;
+  chapter_id?: string | null;
   cover_image_url?: string | null;
   application_form?: FormDefinition | null;
   organizations?: OpportunityOrganization | null;
+  chapter?: OpportunityChapter | null;
+}
+
+export interface OpportunityPresenter {
+  name: string;
+  logoUrl: string | null;
+  about: string | null;
+  brandColor: string | null;
+  isChapter: boolean;
+}
+
+/**
+ * When a drive is posted by a chapter (chapter_id set and chapter resolved),
+ * display the chapter's name and logo instead of the parent organization's.
+ */
+export function resolveOpportunityPresenter(opp: {
+  organizations?: OpportunityOrganization | null;
+  chapter?: OpportunityChapter | null;
+}): OpportunityPresenter {
+  const org = opp.organizations ?? {
+    id: "",
+    name: "Youth Republic Partner",
+    brand_color: "#8A7A10",
+    about: null,
+    logo_url: null,
+  };
+  const chapterName = opp.chapter?.name?.trim();
+  if (chapterName) {
+    return {
+      name: chapterName,
+      logoUrl: opp.chapter?.logo_url ?? null,
+      about: opp.chapter?.about ?? org.about ?? null,
+      brandColor: org.brand_color ?? null,
+      isChapter: true,
+    };
+  }
+  return {
+    name: org.name,
+    logoUrl: org.logo_url ?? null,
+    about: org.about ?? null,
+    brandColor: org.brand_color ?? null,
+    isChapter: false,
+  };
 }
 
 export const TYPE_CONFIG: Record<string, { label: string; color: string }> = {
@@ -283,7 +334,7 @@ export async function fetchOpportunityClient(id: string): Promise<OpportunityDet
     const { data, error } = await supabase
       .from("opportunities")
       .select(
-        "id, name, type, description, about, duties, eligibility, what_to_bring, location, city, venue, is_online, application_open_at, application_deadline, activity_start_at, activity_end_at, capacity, status_override, deactivated_at, organization_id, application_form, organizations(id, name, about, logo_url, brand_color)"
+        "id, name, type, description, about, duties, eligibility, what_to_bring, location, city, venue, is_online, application_open_at, application_deadline, activity_start_at, activity_end_at, capacity, status_override, deactivated_at, organization_id, chapter_id, application_form, organizations(id, name, about, logo_url, brand_color)"
       )
       .eq("id", id)
       .single();
@@ -293,7 +344,18 @@ export async function fetchOpportunityClient(id: string): Promise<OpportunityDet
       if ((data as { status_override?: string | null }).status_override === "draft") {
         return null;
       }
-      return data as unknown as OpportunityDetailRow;
+      const row = data as unknown as OpportunityDetailRow;
+      if (row.chapter_id) {
+        const { data: chapter } = await supabase
+          .from("chapters")
+          .select("id, name, logo_url, about")
+          .eq("id", row.chapter_id)
+          .maybeSingle();
+        if (chapter) {
+          row.chapter = chapter;
+        }
+      }
+      return row;
     }
   } catch {
     // Continue to prototype fallback match

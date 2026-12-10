@@ -496,6 +496,9 @@ verify_jwt = false
 [functions.request-attachment-upload]
 verify_jwt = false
 
+[functions.sync-chapter]
+verify_jwt = false
+
 [functions.sync-organization]
 verify_jwt = false
 
