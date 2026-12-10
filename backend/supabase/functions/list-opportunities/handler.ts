@@ -227,6 +227,9 @@ async function runOpportunityQuery(
   if (scope.organizationId) query = query.eq("organization_id", scope.organizationId);
   query = restrictToCallerChapters(query, scope);
   if (!scope.includeDeactivated) query = query.is("deactivated_at", null);
+  if (scope.excludeDrafts) {
+    query = query.or("status_override.is.null,status_override.not.in.(draft,pending_approval,rejected)");
+  }
   if (input.type) query = query.eq("type", input.type);
   if (typeof input.online === "boolean") query = query.eq("is_online", input.online);
   if (input.city) query = query.ilike("location", `%${input.city}%`);

@@ -115,4 +115,101 @@ Deno.test("getOpportunityDetail returns null coverImageUrl when not set", async 
   assertEquals(result.coverImageUrl, null);
 });
 
+Deno.test("getOpportunityDetail throws not_found for anon callers on draft, pending_approval, rejected, or deactivated drives", async () => {
+  for (const status_override of ["draft", "pending_approval", "rejected"]) {
+    await assertRejects(
+      () => getOpportunityDetail(sbWith({ ...seededRow, status_override }), { opportunityId: "opp-1" }, null),
+      Error,
+      "not_found",
+    );
+  }
+  await assertRejects(
+    () =>
+      getOpportunityDetail(
+        sbWith({ ...seededRow, deactivated_at: "2026-01-01T00:00:00Z" }),
+        { opportunityId: "opp-1" },
+        null,
+      ),
+    Error,
+    "not_found",
+  );
+});
+
+Deno.test("getOpportunityDetail omits staff review fields for anon callers on open drives", async () => {
+  const rowWithReview = {
+    ...seededRow,
+    status_override: "open",
+    created_by: "staff-1",
+    submitted_by_staff_id: "staff-1",
+    submitted_at: "2026-01-01T00:00:00Z",
+    reviewed_by_staff_id: "staff-2",
+    reviewed_at: "2026-01-02T00:00:00Z",
+    rejection_reason: null,
+  };
+  const result = await getOpportunityDetail(sbWith(rowWithReview), { opportunityId: "opp-1" }, null);
+  assertEquals(result.computedStatus, "open");
+  assertEquals("createdBy" in result, false);
+  assertEquals("submittedByStaffId" in result, false);
+  assertEquals("submittedAt" in result, false);
+  assertEquals("reviewedByStaffId" in result, false);
+  assertEquals("reviewedAt" in result, false);
+  assertEquals("rejectionReason" in result, false);
+});
+
+Deno.test("getOpportunityDetail returns review fields for authorized staff on pending_approval drives", async () => {
+  const rowWithReview = {
+    ...seededRow,
+    chapter_id: "ch-1",
+    status_override: "pending_approval",
+    created_by: "staff-1",
+    submitted_by_staff_id: "staff-1",
+    submitted_at: "2026-01-01T00:00:00Z",
+    reviewed_by_staff_id: "staff-2",
+    reviewed_at: "2026-01-02T00:00:00Z",
+    rejection_reason: "Needs clearer venue",
+  };
+  const staffClaims: import("../_shared/verifyStaffToken.ts").StaffClaims = {
+    actorType: "staff",
+    staffId: "staff-2",
+    platformOwner: false,
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [{
+      organizationId: "org-1",
+      module: "youth-republic",
+      permissions: ["opportunities:read"],
+      chapterScopes: { "opportunities:read": ["ch-1"] },
+    }],
+  };
+  const result = await getOpportunityDetail(sbWith(rowWithReview), { opportunityId: "opp-1" }, staffClaims);
+  assertEquals(result.computedStatus, "pending_approval");
+  assertEquals(result.createdBy, "staff-1");
+  assertEquals(result.submittedByStaffId, "staff-1");
+  assertEquals(result.submittedAt, "2026-01-01T00:00:00Z");
+  assertEquals(result.reviewedByStaffId, "staff-2");
+  assertEquals(result.reviewedAt, "2026-01-02T00:00:00Z");
+  assertEquals(result.rejectionReason, "Needs clearer venue");
+});
+
+Deno.test("getOpportunityDetail rejects unauthorized staff with forbidden", async () => {
+  const otherChapterStaff: import("../_shared/verifyStaffToken.ts").StaffClaims = {
+    actorType: "staff",
+    staffId: "staff-9",
+    platformOwner: false,
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [{
+      organizationId: "org-1",
+      module: "youth-republic",
+      permissions: ["opportunities:read"],
+      chapterScopes: { "opportunities:read": ["ch-other"] },
+    }],
+  };
+  await assertRejects(
+    () => getOpportunityDetail(sbWith({ ...seededRow, chapter_id: "ch-1" }), { opportunityId: "opp-1" }, otherChapterStaff),
+    Error,
+    "forbidden",
+  );
+});
+
 

@@ -1,5 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { type FormDefinition } from "../_shared/forms.ts";
+import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
 import { computeOpportunityStatus } from "../list-opportunities/handler.ts";
 
 export interface GetOpportunityDetailInput {
@@ -41,9 +42,12 @@ export interface OpportunityDetail {
   rejectionReason?: string | null;
 }
 
+const NON_PUBLIC_STATUSES = new Set<string>(["draft", "pending_approval", "rejected"]);
+
 export async function getOpportunityDetail(
   supabase: SupabaseClient,
   input: GetOpportunityDetailInput,
+  staffClaims: StaffClaims | null = null,
 ): Promise<OpportunityDetail> {
   const { data, error } = await supabase
     .from("opportunities")
@@ -59,6 +63,26 @@ export async function getOpportunityDetail(
   if (error || !data) throw new Error("not_found");
 
   const row = data as unknown as Record<string, unknown>;
+  const orgId = row.organization_id as string;
+  const chapterId = (row.chapter_id ?? null) as string | null;
+  const statusOverride = (row.status_override ?? null) as string | null;
+  const deactivatedAt = (row.deactivated_at ?? null) as string | null;
+
+  if (staffClaims) {
+    const canRead =
+      staffHasPermission(staffClaims, orgId, "youth-republic", "opportunities:read", chapterId) ||
+      staffHasPermission(staffClaims, orgId, "youth-republic", "opportunities:write", chapterId) ||
+      (chapterId === null &&
+        row.created_by === staffClaims.staffId &&
+        (staffHasPermission(staffClaims, orgId, "youth-republic", "opportunities:read") ||
+          staffHasPermission(staffClaims, orgId, "youth-republic", "opportunities:write")));
+    if (!canRead) throw new Error("forbidden");
+  } else {
+    if (deactivatedAt !== null || (statusOverride !== null && NON_PUBLIC_STATUSES.has(statusOverride))) {
+      throw new Error("not_found");
+    }
+  }
+
   const org = (row.organizations ?? {}) as {
     name?: string | null;
     about?: string | null;
@@ -68,7 +92,7 @@ export async function getOpportunityDetail(
   return {
     id: row.id as string,
     name: row.name as string,
-    chapterId: (row.chapter_id ?? null) as string | null,
+    chapterId,
     description: (row.description ?? null) as string | null,
     about: (row.about ?? null) as string | null,
     duties: (row.duties ?? []) as string[],
@@ -85,25 +109,29 @@ export async function getOpportunityDetail(
     activityEndAt: (row.activity_end_at ?? null) as string | null,
     capacity: (row.capacity ?? null) as number | null,
     computedStatus: computeOpportunityStatus({
-      statusOverride: (row.status_override ?? null) as string | null,
+      statusOverride,
       applicationOpenAt: (row.application_open_at ?? null) as string | null,
       applicationDeadline: (row.application_deadline ?? null) as string | null,
       activityStartAt: (row.activity_start_at ?? null) as string | null,
       activityEndAt: (row.activity_end_at ?? null) as string | null,
-      deactivatedAt: (row.deactivated_at ?? null) as string | null,
+      deactivatedAt,
     }),
     impactStats: (row.impact_stats ?? null) as Record<string, unknown> | null,
     coverImageUrl: (row.cover_image_url ?? null) as string | null,
-    orgId: row.organization_id as string,
+    orgId,
     orgName: (org.name ?? "") as string,
     orgAbout: (org.about ?? null) as string | null,
     orgLogoUrl: (org.logo_url ?? null) as string | null,
     applicationForm: row.application_form as FormDefinition,
-    createdBy: (row.created_by ?? null) as string | null,
-    submittedByStaffId: (row.submitted_by_staff_id ?? null) as string | null,
-    submittedAt: (row.submitted_at ?? null) as string | null,
-    reviewedByStaffId: (row.reviewed_by_staff_id ?? null) as string | null,
-    reviewedAt: (row.reviewed_at ?? null) as string | null,
-    rejectionReason: (row.rejection_reason ?? null) as string | null,
+    ...(staffClaims
+      ? {
+        createdBy: (row.created_by ?? null) as string | null,
+        submittedByStaffId: (row.submitted_by_staff_id ?? null) as string | null,
+        submittedAt: (row.submitted_at ?? null) as string | null,
+        reviewedByStaffId: (row.reviewed_by_staff_id ?? null) as string | null,
+        reviewedAt: (row.reviewed_at ?? null) as string | null,
+        rejectionReason: (row.rejection_reason ?? null) as string | null,
+      }
+      : {}),
   };
 }

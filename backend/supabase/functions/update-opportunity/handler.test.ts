@@ -506,6 +506,11 @@ function makeMockUpdateSupabase(
     created_by?: string | null;
     status_override?: string | null;
     submitted_by_staff_id?: string | null;
+    application_open_at?: string | null;
+    application_deadline?: string | null;
+    activity_start_at?: string | null;
+    activity_end_at?: string | null;
+    deactivated_at?: string | null;
   },
   patches: Record<string, unknown>[],
 ) {
@@ -526,6 +531,11 @@ function makeMockUpdateSupabase(
               location: "Lahore",
               status_override: row.status_override ?? null,
               submitted_by_staff_id: row.submitted_by_staff_id ?? null,
+              application_open_at: row.application_open_at ?? null,
+              application_deadline: row.application_deadline ?? null,
+              activity_start_at: row.activity_start_at ?? null,
+              activity_end_at: row.activity_end_at ?? null,
+              deactivated_at: row.deactivated_at ?? null,
             },
             error: null,
           }),
@@ -717,6 +727,82 @@ Deno.test("updateOpportunity: direct publisher publishes and edits live drives d
   assertEquals(patches.length, 1);
   assertEquals(patches[0].status_override, "open");
   assertEquals(patches[0].name, "Direct Admin Edit");
+});
+
+Deno.test("updateOpportunity: chapter-scoped City Lead can approve a drive in another chapter via valid driveApprovalGrant", async () => {
+  Deno.env.set("STAFF_JWT_SECRET", "test-shared-secret-32-characters!");
+  const cityLeadClaims: StaffClaims = {
+    actorType: "staff",
+    staffId: "city-lead-1",
+    platformOwner: false,
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [{
+      organizationId: "org-1",
+      module: "youth-republic",
+      permissions: ["opportunities:write"],
+      chapterScopes: { "opportunities:write": ["chapter-lums"] },
+      canPublishDrivesDirectly: false,
+    }],
+  };
+
+  const approveGrant = await signDriveApprovalGrant({
+    opportunityId: "opp-1",
+    organizationId: "org-1",
+    decision: "approved",
+    reviewerStaffId: "city-lead-1",
+  });
+
+  const patches: Record<string, unknown>[] = [];
+  await updateOpportunity(
+    makeMockUpdateSupabase(
+      {
+        chapter_id: "chapter-nust",
+        status_override: "pending_approval",
+        submitted_by_staff_id: "chapter-lead-nust",
+      },
+      patches,
+    ),
+    cityLeadClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      statusOverride: "open",
+    },
+    { driveApprovalGrant: approveGrant },
+  );
+
+  assertEquals(patches.length, 1);
+  assertEquals(patches[0].status_override, "open");
+  assertEquals(patches[0].reviewed_by_staff_id, "city-lead-1");
+});
+
+Deno.test("updateOpportunity: impactStats-only update on a status_override null completed drive preserves status_override null", async () => {
+  const patches: Record<string, unknown>[] = [];
+  const leadClaims = staffClaims("org-1", "opportunities:write", "chapter-lead-1", false);
+  const pastStart = new Date(Date.now() - 10 * 86_400_000).toISOString();
+  const pastEnd = new Date(Date.now() - 8 * 86_400_000).toISOString();
+
+  await updateOpportunity(
+    makeMockUpdateSupabase(
+      {
+        status_override: null,
+        activity_start_at: pastStart,
+        activity_end_at: pastEnd,
+      },
+      patches,
+    ),
+    leadClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      impactStats: { mealsServed: 250 },
+    },
+  );
+
+  assertEquals(patches.length, 1);
+  assertEquals(patches[0].impact_stats, { mealsServed: 250 });
+  assertEquals("status_override" in patches[0], false);
 });
 
 
