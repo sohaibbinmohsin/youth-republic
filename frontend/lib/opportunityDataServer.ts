@@ -20,10 +20,12 @@ export const fetchOpportunityServer = cache(async (id: string): Promise<Opportun
       .from("opportunities")
       .select(`${PUBLIC_OPPORTUNITY_SELECT}, chapter_id`)
       .eq("id", id)
+      .is("deactivated_at", null)
+      .or("status_override.is.null,status_override.not.in.(draft,pending_approval,rejected)")
       .single();
 
     if (data && !error) {
-      // Drafts and deactivated drives are admin-only, even by direct link.
+      // Draft, pending_approval, rejected, and deactivated drives are admin-only, even by direct link.
       if (!isPubliclyShareableOpportunity(data as { status_override?: string | null; deactivated_at?: string | null })) {
         return null;
       }

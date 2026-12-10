@@ -44,11 +44,19 @@ export const PRIVATE_OPPORTUNITY_COLUMNS = [
 
 export const PUBLIC_OPPORTUNITY_SELECT = `${PUBLIC_OPPORTUNITY_COLUMNS.join(", ")}, organizations(${PUBLIC_ORGANIZATION_COLUMNS.join(", ")})`;
 
+export const NON_PUBLIC_OPPORTUNITY_STATUSES = [
+  "draft",
+  "pending_approval",
+  "rejected",
+] as const;
+
+const NON_PUBLIC_STATUS_SET = new Set<string>(NON_PUBLIC_OPPORTUNITY_STATUSES);
+
 export function isPubliclyShareableOpportunity(row: {
   status_override?: string | null;
   deactivated_at?: string | null;
 }): boolean {
   if (row.deactivated_at) return false;
-  if (row.status_override === "draft") return false;
+  if (row.status_override && NON_PUBLIC_STATUS_SET.has(row.status_override)) return false;
   return true;
 }

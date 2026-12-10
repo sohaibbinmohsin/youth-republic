@@ -27,8 +27,10 @@ describe("isPubliclyShareableOpportunity", () => {
     expect(isPubliclyShareableOpportunity({ status_override: null, deactivated_at: null })).toBe(true);
   });
 
-  it("hides drafts and deactivated drives", () => {
+  it("hides drafts, pending_approval, rejected, and deactivated drives", () => {
     expect(isPubliclyShareableOpportunity({ status_override: "draft", deactivated_at: null })).toBe(false);
+    expect(isPubliclyShareableOpportunity({ status_override: "pending_approval", deactivated_at: null })).toBe(false);
+    expect(isPubliclyShareableOpportunity({ status_override: "rejected", deactivated_at: null })).toBe(false);
     expect(isPubliclyShareableOpportunity({ status_override: "open", deactivated_at: "2026-01-01T00:00:00Z" })).toBe(false);
   });
 });
