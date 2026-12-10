@@ -46,7 +46,9 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
   const chapterName = opportunity.chapterName?.trim();
   const displayName = chapterName || opportunity.organizationName;
   const displayLogoUrl = chapterName
-    ? (opportunity.chapterLogoUrl ?? null)
+    ? (isDisplayableLogo(opportunity.chapterLogoUrl)
+        ? opportunity.chapterLogoUrl
+        : (opportunity.organizationLogoUrl ?? null))
     : (opportunity.organizationLogoUrl ?? null);
   const orgConf = getOrgConfig(displayName);
 

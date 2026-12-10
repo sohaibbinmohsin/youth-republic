@@ -1,5 +1,6 @@
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import type { FormDefinition } from "./forms";
+import { isDisplayableLogo } from "./orgLogo";
 
 export interface OpportunityOrganization {
   id: string;
@@ -72,7 +73,7 @@ export function resolveOpportunityPresenter(opp: {
   if (chapterName) {
     return {
       name: chapterName,
-      logoUrl: opp.chapter?.logo_url ?? null,
+      logoUrl: isDisplayableLogo(opp.chapter?.logo_url) ? opp.chapter!.logo_url! : (org.logo_url ?? null),
       about: opp.chapter?.about ?? org.about ?? null,
       brandColor: org.brand_color ?? null,
       isChapter: true,
