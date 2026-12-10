@@ -297,7 +297,11 @@ Deno.test("upserts volunteer_chapter_link, replaces prior org links, and stores 
     },
   );
   assertEquals(r.applicationId, "app-new");
-  assertEquals(capture.application?.chapter_affiliation, { affiliated: true, chapterId: "ch-1" });
+  assertEquals(capture.application?.chapter_affiliation, {
+    affiliated: true,
+    chapterId: "ch-1",
+    chapterName: "Lahore",
+  });
   assertEquals(capture.chapterLinkDeletes, [{ volunteer_id: "v1", organization_id: "org1" }]);
   assertEquals(capture.chapterLinkUpserts, [{
     volunteer_id: "v1",

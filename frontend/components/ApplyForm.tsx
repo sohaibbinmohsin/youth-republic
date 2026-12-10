@@ -152,7 +152,10 @@ export const ApplyForm = forwardRef<
     [orgChapters, opportunity?.org_chapters],
   );
   const hasOrgChapters = resolvedOrgChapters.length > 0;
-  const orgName = opportunity?.organizations?.name || "this organization";
+  const orgName = opportunity?.organizations?.name?.trim();
+  const chapterPrompt = orgName
+    ? `Are you currently associated with a ${orgName} Chapter?`
+    : "Are you currently associated with an organization Chapter?";
 
   const profile = initialVolunteerProfile ?? {};
   const showPendingDetails = Boolean(profile.hasPendingDetails);
@@ -1104,10 +1107,10 @@ export const ApplyForm = forwardRef<
         </div>
       )}
 
-      {hasOrgChapters && (
+      {hasOrgChapters ? (
         <div className="mb-4">
-          <fieldset className={fieldErrors.chapterAffiliated ? "has-error" : undefined}>
-            <legend>Are you currently associated with a {orgName} Chapter? *</legend>
+          <fieldset className={fieldErrors.chapterAffiliated || fieldErrors.chapterAffiliation ? "has-error" : undefined}>
+            <legend>{chapterPrompt} *</legend>
             <div className="checks">
               <label>
                 <input
@@ -1118,9 +1121,10 @@ export const ApplyForm = forwardRef<
                   onChange={() => {
                     setChapterAffiliated("yes");
                     setFieldErrors((prev) => {
-                      if (!prev.chapterAffiliated) return prev;
+                      if (!prev.chapterAffiliated && !prev.chapterAffiliation) return prev;
                       const next = { ...prev };
                       delete next.chapterAffiliated;
+                      delete next.chapterAffiliation;
                       return next;
                     });
                   }}
@@ -1138,9 +1142,10 @@ export const ApplyForm = forwardRef<
                     setSelectedChapterId("");
                     setOtherChapterName("");
                     setFieldErrors((prev) => {
-                      if (!prev.chapterAffiliated && !prev.chapterId && !prev.otherChapterName) return prev;
+                      if (!prev.chapterAffiliated && !prev.chapterAffiliation && !prev.chapterId && !prev.otherChapterName) return prev;
                       const next = { ...prev };
                       delete next.chapterAffiliated;
+                      delete next.chapterAffiliation;
                       delete next.chapterId;
                       delete next.otherChapterName;
                       return next;
@@ -1151,6 +1156,7 @@ export const ApplyForm = forwardRef<
               </label>
             </div>
             {fieldErrors.chapterAffiliated && <p className="field__error">{fieldErrors.chapterAffiliated}</p>}
+            {fieldErrors.chapterAffiliation && <p className="field__error">{fieldErrors.chapterAffiliation}</p>}
           </fieldset>
 
           {chapterAffiliated === "yes" && (
@@ -1168,10 +1174,11 @@ export const ApplyForm = forwardRef<
                   setSelectedChapterId(val);
                   if (val !== "__other__") setOtherChapterName("");
                   setFieldErrors((prev) => {
-                    if (!prev.chapterId && !prev.otherChapterName) return prev;
+                    if (!prev.chapterId && !prev.otherChapterName && !prev.chapterAffiliation) return prev;
                     const next = { ...prev };
                     delete next.chapterId;
                     delete next.otherChapterName;
+                    delete next.chapterAffiliation;
                     return next;
                   });
                 }}
@@ -1193,9 +1200,10 @@ export const ApplyForm = forwardRef<
                 onChange={(e) => {
                   setOtherChapterName(e.target.value);
                   setFieldErrors((prev) => {
-                    if (!prev.otherChapterName) return prev;
+                    if (!prev.otherChapterName && !prev.chapterAffiliation) return prev;
                     const next = { ...prev };
                     delete next.otherChapterName;
+                    delete next.chapterAffiliation;
                     return next;
                   });
                 }}
@@ -1205,7 +1213,11 @@ export const ApplyForm = forwardRef<
             </div>
           )}
         </div>
-      )}
+      ) : fieldErrors.chapterAffiliation ? (
+        <div className="mb-4 field has-error">
+          <p className="field__error">{fieldErrors.chapterAffiliation}</p>
+        </div>
+      ) : null}
 
       {/* Dynamic Opportunity Form Questions — filter out legacy 'consent' checkbox (handled by fixed checkbox below) */}
       {form.fields.filter((f) => f.id !== "consent").length === 0 && (

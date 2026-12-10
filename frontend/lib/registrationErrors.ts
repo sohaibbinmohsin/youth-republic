@@ -65,6 +65,10 @@ const MAP: Record<string, { field?: string; message: string }> = {
   },
   rate_limited: { message: "Too many attempts. Please wait a moment and try again." },
   unauthorized: { message: "Your session has expired. Please sign in again." },
+  invalid_chapter: {
+    field: "chapterAffiliation",
+    message: "Please select a valid chapter affiliation.",
+  },
 };
 
 export function describeApiError(code: string): FriendlyApiError {

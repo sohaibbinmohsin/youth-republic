@@ -29,14 +29,14 @@ function hasEmergencyContact(value: unknown): boolean {
 
 type ResolvedChapterAffiliation =
   | { affiliated: false }
-  | { affiliated: true; chapterId: string }
+  | { affiliated: true; chapterId: string; chapterName: string }
   | { affiliated: true; chapterId: null; otherChapterName: string };
 
 function validateChapterAffiliation(
   input: ChapterAffiliationInput | undefined,
-  activeChapterIds: Set<string>,
+  activeChaptersById: Map<string, string>,
 ): ResolvedChapterAffiliation | null {
-  const hasActiveChapters = activeChapterIds.size > 0;
+  const hasActiveChapters = activeChaptersById.size > 0;
 
   if (input === undefined || input === null) {
     if (hasActiveChapters) throw new Error("invalid_chapter");
@@ -53,10 +53,11 @@ function validateChapterAffiliation(
 
   const chapterId = input.chapterId ?? null;
   if (chapterId !== null) {
-    if (typeof chapterId !== "string" || chapterId.trim() === "" || !activeChapterIds.has(chapterId)) {
+    const chapterName = typeof chapterId === "string" ? activeChaptersById.get(chapterId) : undefined;
+    if (typeof chapterId !== "string" || chapterId.trim() === "" || chapterName === undefined) {
       throw new Error("invalid_chapter");
     }
-    return { affiliated: true, chapterId };
+    return { affiliated: true, chapterId, chapterName };
   }
 
   const otherChapterName = typeof input.otherChapterName === "string" ? input.otherChapterName.trim() : "";
@@ -110,13 +111,15 @@ export async function applyToOpportunity(
 
   const { data: activeChapters, error: chaptersErr } = await supabase
     .from("chapters")
-    .select("id")
+    .select("id, name")
     .eq("organization_id", opp.organization_id)
     .eq("status", "active");
   if (chaptersErr) throw chaptersErr;
 
-  const activeChapterIds = new Set((activeChapters ?? []).map((c) => c.id as string));
-  const chapterAffiliation = validateChapterAffiliation(input.chapterAffiliation, activeChapterIds);
+  const activeChaptersById = new Map(
+    (activeChapters ?? []).map((c) => [c.id as string, (c.name as string) ?? ""]),
+  );
+  const chapterAffiliation = validateChapterAffiliation(input.chapterAffiliation, activeChaptersById);
 
   // Verify referenced attachments: ready application_file rows this user uploaded,
   // not yet linked to another application.

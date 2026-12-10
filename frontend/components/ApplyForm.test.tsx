@@ -768,5 +768,63 @@ describe("ApplyForm (chapter affiliation)", () => {
     expect(screen.getByLabelText("No")).not.toBeChecked();
     expect(screen.queryByRole("combobox", { name: /Which chapter\?/i })).not.toBeInTheDocument();
   });
+
+  it("renders server 422 invalid_chapter fieldErrors.chapterAffiliation and clears it on selection change", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockRejectedValueOnce(
+      new edgeFunctions.ValidationError(
+        { chapterAffiliation: "Please select a valid chapter affiliation." },
+        "invalid_chapter",
+      ),
+    );
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    await user.click(screen.getByLabelText("Yes"));
+    await user.click(screen.getByRole("combobox", { name: /Which chapter\?/i }));
+    await user.click(within(screen.getByRole("listbox")).getByText("Lahore Chapter"));
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByText("Please select a valid chapter affiliation.")).toBeInTheDocument();
+
+    await user.click(screen.getByLabelText("No"));
+    expect(screen.queryByText("Please select a valid chapter affiliation.")).not.toBeInTheDocument();
+  });
+
+  it("uses 'an organization Chapter' phrasing when organizations.name is absent", () => {
+    const oppUnnamedOrg = {
+      id: "opp1",
+      organization_id: "org1",
+      org_chapters: orgChapters,
+      application_form: {
+        version: 1,
+        fields: [{ id: "why", type: "long_text", label: "Why do you want to volunteer?", required: true }],
+      },
+    } as unknown as OpportunityDetailRow;
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={oppUnnamedOrg}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Are you currently associated with an organization Chapter\?/i),
+    ).toBeInTheDocument();
+  });
 });
 
