@@ -49,7 +49,7 @@ describe("CnicUploadField", () => {
     const user = userEvent.setup();
     render(<CnicUploadField accessToken="session-token" ownerId="v1" onUploaded={onUploaded} />);
 
-    expect(screen.getByText("Optional if verifying in person")).toBeInTheDocument();
+    expect(screen.getByText("Required for verification")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "youth.republic@rizq.org" })).toHaveAttribute(
       "href",
       "mailto:youth.republic@rizq.org",
@@ -71,7 +71,36 @@ describe("CnicUploadField", () => {
     );
     expect(await screen.findByText("Pending verification")).toBeInTheDocument();
     expect(screen.getByText("Document on file: cnic-page.pdf")).toBeInTheDocument();
-    expect(screen.queryByText("Optional if verifying in person")).not.toBeInTheDocument();
+    expect(screen.queryByText("Required for verification")).not.toBeInTheDocument();
+  });
+
+  it("toggles in-person verification opt-in and disables the file input while checked", async () => {
+    const onPhysicalChange = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <CnicUploadField
+        accessToken="session-token"
+        ownerId="v1"
+        onUploaded={vi.fn()}
+        onPhysicalVerificationChange={onPhysicalChange}
+      />,
+    );
+
+    const checkbox = screen.getByRole("checkbox", { name: /verify my identity in person instead/i });
+    const fileInput = screen.getByLabelText(/identity document/i);
+    expect(checkbox).not.toBeChecked();
+    expect(fileInput).toBeEnabled();
+
+    await user.click(checkbox);
+    expect(onPhysicalChange).toHaveBeenCalledWith(true);
+    expect(checkbox).toBeChecked();
+    expect(fileInput).toBeDisabled();
+    expect(screen.getByText("In-person verification")).toBeInTheDocument();
+
+    await user.click(checkbox);
+    expect(onPhysicalChange).toHaveBeenCalledWith(false);
+    expect(checkbox).not.toBeChecked();
+    expect(fileInput).toBeEnabled();
   });
 
   it("shows a friendly message when the upload is rejected", async () => {

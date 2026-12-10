@@ -120,6 +120,7 @@ export function RegisterForm({
   const [validationError, setValidationError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [physicalVerification, setPhysicalVerification] = useState(false);
 
   const minor = form.dob !== "" && isMinor(form.dob);
   const showGuardianFields = minor;
@@ -165,7 +166,11 @@ export function RegisterForm({
     }
   }
 
-  function validate(): { isValid: boolean; errors: Record<string, string>; missingLabels: string[] } {
+  function validate(resolvedAttachmentIdOverride?: string): {
+    isValid: boolean;
+    errors: Record<string, string>;
+    missingLabels: string[];
+  } {
     const errors: Record<string, string> = {};
     const missingLabels: string[] = [];
 
@@ -223,6 +228,17 @@ export function RegisterForm({
       ) {
         errors.idDocNumber = "Must be a 13-digit number (XXXXX-XXXXXXX-X)";
         missingLabels.push(docLabel);
+      }
+
+      const effectiveAttachmentId = (resolvedAttachmentIdOverride ?? form.idDocAttachmentId).trim();
+      if (!effectiveAttachmentId && !physicalVerification) {
+        errors.idDocAttachmentId =
+          form.idDocType === "passport"
+            ? "Please upload your Passport scan or photo, or select in-person verification"
+            : form.idDocType === "b_form"
+            ? "Please upload your B-Form document scan, or select in-person verification"
+            : "Please upload your CNIC document scan, or select in-person verification";
+        missingLabels.push("Identity verification");
       }
     }
 
@@ -300,21 +316,13 @@ export function RegisterForm({
     e.preventDefault();
     setError(null);
     setValidationError(null);
-
-    const { isValid, errors, missingLabels } = validate();
-    if (!isValid) {
-      setFieldErrors(errors);
-      setValidationError(`Please fill in: ${missingLabels.join(", ")}`);
-      scrollToFirstError(errors);
-      return;
-    }
-
     setSubmitting(true);
+
     let saved = false;
     try {
-      // If a document upload is currently in flight, wait briefly for it to complete
+      // If a document upload is currently in flight, wait briefly for it before validating
       let resolvedAttachmentId = form.idDocAttachmentId.trim() || undefined;
-      if (pendingUploadPromiseRef.current) {
+      if (!resolvedAttachmentId && !physicalVerification && pendingUploadPromiseRef.current) {
         try {
           const uploadedId = await Promise.race([
             pendingUploadPromiseRef.current,
@@ -324,8 +332,17 @@ export function RegisterForm({
             resolvedAttachmentId = uploadedId;
           }
         } catch {
-          // If upload fails, allow registration to continue anyway
+          // Upload failure is handled by validation below
         }
+      }
+
+      const { isValid, errors, missingLabels } = validate(resolvedAttachmentId);
+      if (!isValid) {
+        setFieldErrors(errors);
+        setValidationError(`Please fill in: ${missingLabels.join(", ")}`);
+        setSubmitting(false);
+        scrollToFirstError(errors);
+        return;
       }
 
       const emergencyName = form.emergencyContactName.trim();
@@ -344,6 +361,9 @@ export function RegisterForm({
         idDocType: (form.idDocType as "cnic" | "b_form" | "passport") || (minor ? "b_form" : "cnic"),
         idDocNumber: form.idDocNumber.trim() || undefined,
         idDocAttachmentId: resolvedAttachmentId,
+        ...(showCnicUpload
+          ? { physicalVerification: Boolean(physicalVerification && !resolvedAttachmentId) }
+          : {}),
         emergencyContact: { name: emergencyName, phone: emergencyPhone },
         ...(showGuardianFields
           ? {
@@ -664,6 +684,8 @@ export function RegisterForm({
             </div>
             {form.idDocAttachmentId ? (
               <span className="pill pill--pos text-[0.7rem] py-0.5 px-2">Document Attached</span>
+            ) : physicalVerification ? (
+              <span className="pill pill--pend text-[0.7rem] py-0.5 px-2">In-Person Selected</span>
             ) : (
               <span className="pill pill--pend text-[0.7rem] py-0.5 px-2">Verification Document</span>
             )}
@@ -733,28 +755,46 @@ export function RegisterForm({
             </div>
           </div>
 
-          <CnicUploadField
-            accessToken={accessToken}
-            docType={form.idDocType}
-            onUploadPromise={(promise) => {
-              pendingUploadPromiseRef.current = promise;
-            }}
-            onUploaded={(attachmentId) => {
-              updateField("idDocAttachmentId", attachmentId);
-              if (fieldErrors.idDocAttachmentId) {
-                setFieldErrors((prev) => {
-                  const next = { ...prev };
-                  delete next.idDocAttachmentId;
-                  return next;
-                });
-              }
-            }}
-          />
-          {fieldErrors.idDocAttachmentId && (
-            <p className="field__error" role="alert" style={{ marginTop: "0.5rem" }}>
-              {fieldErrors.idDocAttachmentId}
-            </p>
-          )}
+          <div className={fieldErrors.idDocAttachmentId ? "field has-error" : ""} style={{ marginBottom: 0 }}>
+            <CnicUploadField
+              accessToken={accessToken}
+              docType={form.idDocType}
+              physicalVerification={physicalVerification}
+              onPhysicalVerificationChange={(checked) => {
+                setPhysicalVerification(checked);
+                if (checked) {
+                  updateField("idDocAttachmentId", "");
+                }
+                if (fieldErrors.idDocAttachmentId) {
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.idDocAttachmentId;
+                    return next;
+                  });
+                }
+                if (validationError) setValidationError(null);
+              }}
+              onUploadPromise={(promise) => {
+                pendingUploadPromiseRef.current = promise;
+              }}
+              onUploaded={(attachmentId) => {
+                setPhysicalVerification(false);
+                updateField("idDocAttachmentId", attachmentId);
+                if (fieldErrors.idDocAttachmentId) {
+                  setFieldErrors((prev) => {
+                    const next = { ...prev };
+                    delete next.idDocAttachmentId;
+                    return next;
+                  });
+                }
+              }}
+            />
+            {fieldErrors.idDocAttachmentId && (
+              <p className="field__error" role="alert" style={{ marginTop: "0.5rem" }}>
+                {fieldErrors.idDocAttachmentId}
+              </p>
+            )}
+          </div>
         </div>
       )}
 

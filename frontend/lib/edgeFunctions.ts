@@ -60,6 +60,7 @@ export interface RegisterVolunteerPayload {
   idDocType?: "cnic" | "b_form" | "passport";
   idDocNumber?: string;
   idDocAttachmentId?: string;
+  physicalVerification?: boolean;
   guardianName?: string;
   guardianContact?: string;
   guardianConsent?: boolean;
@@ -136,8 +137,9 @@ export interface UpdateProfileFieldPayload {
     | "availability"
     | "skills"
     | "interests"
-    | "profile_picture_url";
-  newValue: string | number | string[];
+    | "profile_picture_url"
+    | "physical_verification_requested";
+  newValue: string | number | string[] | boolean;
 }
 export interface UpdateProfileFieldResponse {
   volunteerId: string;

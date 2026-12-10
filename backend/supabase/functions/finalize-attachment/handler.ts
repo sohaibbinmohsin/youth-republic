@@ -91,26 +91,43 @@ async function supersedePreviousIdentityDocs(
 
   const { data: volunteer, error: volunteerError } = await supabase
     .from("volunteers")
-    .select("id, status")
+    .select("id, status, physical_verification_requested")
     .eq("id", att.owner_id)
     .maybeSingle();
   if (volunteerError) throw volunteerError;
   if (!volunteer) return;
 
+  const clearPhysical = volunteer.physical_verification_requested === true
+    ? { physical_verification_requested: false }
+    : {};
+
   if (volunteer.status === "rejected") {
     const { error: statusError } = await supabase
       .from("volunteers")
-      .update({ status: "pending_verification", identity_rejection_reason: null })
+      .update({
+        status: "pending_verification",
+        identity_rejection_reason: null,
+        ...clearPhysical,
+      })
       .eq("id", volunteer.id);
     if (statusError) throw statusError;
     return;
   }
 
-  if (!replacedReady || volunteer.status !== "active") return;
+  if (replacedReady && volunteer.status === "active") {
+    const { error: statusError } = await supabase
+      .from("volunteers")
+      .update({ status: "pending_verification", ...clearPhysical })
+      .eq("id", volunteer.id);
+    if (statusError) throw statusError;
+    return;
+  }
 
-  const { error: statusError } = await supabase
-    .from("volunteers")
-    .update({ status: "pending_verification" })
-    .eq("id", volunteer.id);
-  if (statusError) throw statusError;
+  if (volunteer.physical_verification_requested === true) {
+    const { error: clearError } = await supabase
+      .from("volunteers")
+      .update({ physical_verification_requested: false })
+      .eq("id", volunteer.id);
+    if (clearError) throw clearError;
+  }
 }

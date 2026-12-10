@@ -28,6 +28,7 @@ const volunteerRow = {
   city: "Lahore",
   institution: "LUMS",
   status: "pending_verification",
+  physical_verification_requested: true,
   email: "aisha_khan@example.com",
 };
 
@@ -99,6 +100,7 @@ Deno.test("lookupVolunteerForVerification matches exact volunteer code case-inse
       city: "Lahore",
       institution: "LUMS",
       status: "pending_verification",
+      physicalVerificationRequested: true,
     },
   });
   assertEquals("idDocAttachmentId" in (result.volunteer as unknown as Record<string, unknown>), false);

@@ -92,7 +92,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
       try {
         const query = supabase
           .from("volunteers")
-          .select("id, auth_user_id, full_name, email, phone, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, guardian_name, guardian_contact, guardian_consent_at, emergency_contact, status")
+          .select("id, auth_user_id, full_name, email, phone, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, physical_verification_requested, guardian_name, guardian_contact, guardian_consent_at, emergency_contact, status")
           .eq("auth_user_id", authUser.id);
 
         const res = typeof (query as any).maybeSingle === "function"
@@ -110,7 +110,8 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             !isMinor(v.dob) ||
             Boolean(v.guardian_name?.trim() && v.guardian_contact?.trim() && v.guardian_consent_at);
 
-          const hasVerificationDoc = v.status === "active" || Boolean(existingDoc);
+          const hasVerificationDoc =
+            v.status === "active" || Boolean(existingDoc) || Boolean(v.physical_verification_requested);
 
           const isComplete = Boolean(
             v.full_name?.trim() &&
@@ -145,6 +146,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             idDocNumber: v.id_doc_number || "",
             idDocAttachmentId: existingDoc?.id || "",
             idDocFileName: existingDoc?.original_filename ?? null,
+            physicalVerification: Boolean(v.physical_verification_requested),
             guardianName: v.guardian_name || "",
             guardianContact: v.guardian_contact || "",
             guardianConsent: Boolean(v.guardian_consent_at),

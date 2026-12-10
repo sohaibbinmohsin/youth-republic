@@ -15,6 +15,7 @@ export interface RegisterVolunteerInput {
   idDocType?: "cnic" | "b_form" | "passport";
   idDocNumber?: string;
   idDocAttachmentId?: string;
+  physicalVerification?: boolean;
   guardianName?: string;
   guardianContact?: string;
   guardianConsent?: boolean;
@@ -134,6 +135,7 @@ export async function registerVolunteer(
       degree_program: input.degreeProgram,
       id_doc_type: input.idDocType ?? (isMinor ? "b_form" : "cnic"),
       id_doc_number: input.idDocNumber ?? null,
+      physical_verification_requested: Boolean(input.physicalVerification && !input.idDocAttachmentId),
       guardian_name: input.guardianName ?? null,
       guardian_contact: input.guardianContact ?? null,
       guardian_consent_at: input.guardianConsent ? new Date().toISOString() : null,

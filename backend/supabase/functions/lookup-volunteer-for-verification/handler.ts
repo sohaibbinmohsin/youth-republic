@@ -16,6 +16,7 @@ export interface VerificationLookupVolunteer {
   city: string;
   institution: string;
   status: string;
+  physicalVerificationRequested: boolean;
 }
 
 export interface LookupVolunteerForVerificationResult {
@@ -76,7 +77,7 @@ export async function lookupVolunteerForVerification(
   const escaped = escapeIlikeLiteral(rawQuery);
   const { data, error } = await supabase
     .from("volunteers")
-    .select("id, volunteer_code, full_name, dob, id_doc_type, id_doc_number, city, institution, status, email")
+    .select("id, volunteer_code, full_name, dob, id_doc_type, id_doc_number, city, institution, status, physical_verification_requested, email")
     .ilike(column, escaped)
     .limit(2);
 
@@ -104,6 +105,7 @@ export async function lookupVolunteerForVerification(
       city: (match.city as string) ?? "",
       institution: (match.institution as string) ?? "",
       status: (match.status as string) ?? "pending_verification",
+      physicalVerificationRequested: Boolean(match.physical_verification_requested),
     },
   };
 }

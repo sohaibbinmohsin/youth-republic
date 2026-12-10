@@ -18,6 +18,7 @@ export interface PendingVolunteer {
   institution: string;
   submittedAt: string;
   idDocAttachmentId: string | null;
+  physicalVerificationRequested: boolean;
 }
 
 export interface ListPendingVolunteersResult {
@@ -40,7 +41,7 @@ export async function listPendingVolunteers(
   let query = supabase
     .from("volunteers")
     .select(
-      "id, volunteer_code, full_name, dob, id_doc_type, id_doc_number, city, institution, created_at",
+      "id, volunteer_code, full_name, dob, id_doc_type, id_doc_number, city, institution, physical_verification_requested, created_at",
       { count: "exact" },
     )
     // Pending review only. Rejected volunteers leave this queue until a new
@@ -112,6 +113,7 @@ export async function listPendingVolunteers(
       institution: (r.institution as string) ?? "",
       submittedAt: r.created_at as string,
       idDocAttachmentId: attachmentByOwner[r.id as string] ?? null,
+      physicalVerificationRequested: Boolean(r.physical_verification_requested),
     })),
     total: count ?? 0,
   };

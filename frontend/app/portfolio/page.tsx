@@ -47,6 +47,7 @@ interface VolunteerProfile {
   id_doc_number?: string | null;
   status: string;
   identity_rejection_reason?: string | null;
+  physical_verification_requested?: boolean | null;
   created_at: string;
   emergency_contact?: { name: string; phone: string } | null;
   guardian_name?: string | null;
@@ -358,7 +359,7 @@ export default function PortfolioPage() {
     try {
       const query = supabase
         .from("volunteers")
-        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
+        .select("id, full_name, email, phone, volunteer_code, dob, gender, city, province, country, institution, degree_program, id_doc_type, id_doc_number, status, identity_rejection_reason, physical_verification_requested, created_at, emergency_contact, guardian_name, guardian_contact, guardian_consent_at, profile_picture_url")
         .eq("auth_user_id", authUserId);
       const result = typeof (query as any).maybeSingle === "function"
         ? await (query as any).maybeSingle()
@@ -1363,6 +1364,10 @@ export default function PortfolioPage() {
                 documentOnFile={identityOnFile}
                 verificationStatus={volunteer.status}
                 rejectionReason={volunteer.identity_rejection_reason}
+                physicalVerificationRequested={Boolean(volunteer.physical_verification_requested)}
+                onPhysicalVerificationChanged={(checked) =>
+                  setVolunteer((v) => (v ? { ...v, physical_verification_requested: checked } : v))
+                }
                 onUploaded={() => loadAll()}
               />
 

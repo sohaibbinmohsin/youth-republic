@@ -1,8 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { CnicUploadField } from "@/components/CnicUploadField";
 import { SensitiveFieldEditor } from "@/components/SensitiveFieldEditor";
 import { isValidCnic } from "@/lib/cnicUtils";
+import { updateProfileField } from "@/lib/edgeFunctions";
 
 function identificationTypeLabel(idDocType?: string | null) {
   if (idDocType === "passport") return "Passport";
@@ -27,6 +29,8 @@ export function PortfolioIdentityFields({
   documentOnFile,
   verificationStatus,
   rejectionReason,
+  physicalVerificationRequested = false,
+  onPhysicalVerificationChanged,
   onUploaded,
 }: {
   idDocType?: string | null;
@@ -41,8 +45,32 @@ export function PortfolioIdentityFields({
   documentOnFile: { filename?: string | null } | null;
   verificationStatus?: string | null;
   rejectionReason?: string | null;
+  physicalVerificationRequested?: boolean;
+  onPhysicalVerificationChanged?: (checked: boolean) => void;
   onUploaded: () => void;
 }) {
+  const [savingPhysical, setSavingPhysical] = useState(false);
+  const [savedPhysical, setSavedPhysical] = useState(false);
+  const [physicalError, setPhysicalError] = useState<string | null>(null);
+
+  async function handlePhysicalChange(checked: boolean) {
+    setPhysicalError(null);
+    setSavedPhysical(false);
+    setSavingPhysical(true);
+    try {
+      await updateProfileField(
+        { fieldName: "physical_verification_requested", newValue: checked },
+        accessToken,
+      );
+      onPhysicalVerificationChanged?.(checked);
+      setSavedPhysical(true);
+    } catch {
+      setPhysicalError("Could not update your verification preference. Please try again.");
+    } finally {
+      setSavingPhysical(false);
+    }
+  }
+
   return (
     <>
       <div className="grid-2 identity-pair">
@@ -82,7 +110,17 @@ export function PortfolioIdentityFields({
             documentOnFile={documentOnFile}
             verificationStatus={verificationStatus}
             rejectionReason={rejectionReason}
-            onUploaded={() => onUploaded()}
+            physicalVerification={physicalVerificationRequested}
+            physicalVerificationSaving={savingPhysical}
+            physicalVerificationSaved={savedPhysical}
+            physicalVerificationError={physicalError}
+            onPhysicalVerificationChange={(checked) => {
+              void handlePhysicalChange(checked);
+            }}
+            onUploaded={() => {
+              onPhysicalVerificationChanged?.(false);
+              onUploaded();
+            }}
           />
         </div>
       )}

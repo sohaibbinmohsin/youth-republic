@@ -249,3 +249,55 @@ Deno.test("finalizing the first identity document does not change volunteer stat
   assertEquals(statusUpdates, []);
 });
 
+Deno.test("finalizing an identity document clears physical_verification_requested when previously opted in", async () => {
+  const patches: Array<Record<string, unknown>> = [];
+  const client = {
+    from(table: string) {
+      if (table === "volunteers") {
+        return {
+          select() {
+            return {
+              eq() {
+                return {
+                  maybeSingle() {
+                    return Promise.resolve({
+                      data: { id: "v-real", status: "pending_verification", physical_verification_requested: true },
+                      error: null,
+                    });
+                  },
+                };
+              },
+            };
+          },
+          update(patch: Record<string, unknown>) {
+            patches.push(patch);
+            return {
+              eq() {
+                return {
+                  then(onF: (v: unknown) => unknown, onR?: (e: unknown) => unknown) {
+                    return Promise.resolve({ error: null }).then(onF, onR);
+                  },
+                };
+              },
+            };
+          },
+        };
+      }
+      return identityFinalizeClient({
+        attachment: replacementAttachment,
+        others: [],
+        volunteer: null,
+      }).client.from(table);
+    },
+    storage: identityFinalizeClient({
+      attachment: replacementAttachment,
+      others: [],
+      volunteer: null,
+    }).client.storage,
+  } as unknown as import("@supabase/supabase-js").SupabaseClient;
+
+  const r = await finalizeAttachment(client, { authUserId: "u" }, { attachmentId: "att-new" });
+  assertEquals(r.ok, true);
+  assertEquals(patches, [{ physical_verification_requested: false }]);
+});
+
