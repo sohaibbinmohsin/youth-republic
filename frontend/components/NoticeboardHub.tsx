@@ -19,6 +19,8 @@ export interface OpportunityItem {
   organizationName: string;
   organizationLogoUrl?: string | null;
   organizationBrandColor?: string | null;
+  chapterName?: string | null;
+  chapterLogoUrl?: string | null;
   coverImageUrl?: string | null;
   computedStatus: string;
   applicationOpenAt?: string | null;
@@ -113,6 +115,7 @@ export function NoticeboardHub({ initialOpportunities, isLoading = false }: Noti
           (opp.description ?? "").toLowerCase().includes(q) ||
           (opp.location ?? "").toLowerCase().includes(q) ||
           opp.organizationName.toLowerCase().includes(q) ||
+          (opp.chapterName ?? "").toLowerCase().includes(q) ||
           opp.type.toLowerCase().includes(q);
         if (!matches) return false;
       }

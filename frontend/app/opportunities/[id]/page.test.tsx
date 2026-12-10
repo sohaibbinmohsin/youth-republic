@@ -201,4 +201,24 @@ describe("OpportunityDetailPage cover", () => {
     expect(frame.querySelector(".detail-cover__photo")).toBeNull();
     expect(frame.querySelector("img")).toBeNull();
   });
+
+  it("shows chapter name and logo instead of org name and logo when posted by a chapter", async () => {
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "opp-chapter",
+      name: "Campus Cleanup",
+      type: "environment",
+      cover_image_url: null,
+      chapter_id: "ch-1",
+      organizations: { id: "org-1", name: "Green Crescent", brand_color: "#0B7A3B", logo_url: "https://assets.yr.org/logos/org.png" },
+      chapter: { id: "ch-1", name: "NUST Chapter", logo_url: "https://assets.yr.org/logos/nust.png", about: "NUST chapter bio" },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "opp-chapter" }) });
+    const { container } = render(jsx);
+    expect(container.querySelector(".detail-cover__org-badge")).toHaveTextContent("NUST Chapter");
+    const layoverImg = container.querySelector(".detail-cover__avatar") as HTMLImageElement;
+    expect(layoverImg.getAttribute("src")).toBe("https://assets.yr.org/logos/nust.png");
+    expect(screen.getByRole("heading", { name: "About NUST Chapter" })).toBeInTheDocument();
+    expect(screen.getByText("NUST chapter bio")).toBeInTheDocument();
+  });
 });

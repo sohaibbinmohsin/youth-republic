@@ -40,6 +40,7 @@ export function toShareDrive(row: {
   type?: string | null;
   cover_image_url?: string | null;
   organizations?: { name?: string | null } | null;
+  chapter?: { name?: string | null } | null;
 }): ShareDrive {
   return {
     id: row.id,
@@ -47,7 +48,7 @@ export function toShareDrive(row: {
     description: row.description ?? null,
     type: row.type ?? null,
     coverImageUrl: row.cover_image_url ?? null,
-    orgName: row.organizations?.name ?? null,
+    orgName: row.chapter?.name?.trim() || row.organizations?.name || null,
   };
 }
 

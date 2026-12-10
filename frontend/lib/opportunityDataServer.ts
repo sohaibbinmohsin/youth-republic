@@ -18,7 +18,7 @@ export const fetchOpportunityServer = cache(async (id: string): Promise<Opportun
     const supabase = getPublicSupabaseClient();
     const { data, error } = await supabase
       .from("opportunities")
-      .select(PUBLIC_OPPORTUNITY_SELECT)
+      .select(`${PUBLIC_OPPORTUNITY_SELECT}, chapter_id`)
       .eq("id", id)
       .single();
 
@@ -27,7 +27,18 @@ export const fetchOpportunityServer = cache(async (id: string): Promise<Opportun
       if (!isPubliclyShareableOpportunity(data as { status_override?: string | null; deactivated_at?: string | null })) {
         return null;
       }
-      return data as unknown as OpportunityDetailRow;
+      const row = data as unknown as OpportunityDetailRow;
+      if (row.chapter_id) {
+        const { data: chapter } = await supabase
+          .from("chapters")
+          .select("id, name, logo_url, about")
+          .eq("id", row.chapter_id)
+          .maybeSingle();
+        if (chapter) {
+          row.chapter = chapter;
+        }
+      }
+      return row;
     }
   } catch {
     // Continue to prototype fallback match

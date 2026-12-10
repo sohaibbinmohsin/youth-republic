@@ -13,6 +13,7 @@ import { isDisplayableLogo } from "@/lib/orgLogo";
 import { DuotoneArt, getOrgConfig } from "@/components/DuotoneArt";
 import { coverBackgroundImage } from "@/lib/coverImage";
 import { fetchOpportunityServer as fetchOpportunity } from "@/lib/opportunityDataServer";
+import { resolveOpportunityPresenter } from "@/lib/opportunityData";
 import { ApplyHint } from "@/components/ApplyHint";
 import { OpportunityVerificationNotice } from "@/components/UnverifiedProfileNoticeCard";
 import { buildOpportunityShareMetadata, getPublicSiteUrl, toShareDrive } from "@/lib/og/shareCard";
@@ -65,9 +66,9 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
   const isAcceptingApplications =
     status === "open" || (status === "in_progress" && !isDeadlinePassed);
 
-  const org = opp.organizations ?? { name: "Youth Republic Partner", brand_color: "#8A7A10", about: null, logo_url: null };
-  const orgConf = getOrgConfig(org.name);
-  const orgColor = org.brand_color ?? orgConf.color;
+  const presenter = resolveOpportunityPresenter(opp);
+  const orgConf = getOrgConfig(presenter.name);
+  const orgColor = presenter.brandColor ?? orgConf.color;
   const orgMonogram = orgConf.monogram;
 
   const driveCities = noticeboardDriveCities(opp);
@@ -139,11 +140,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
 
         {/* ONLY LOGO AS LAYOVER (Straddling bottom edge of cover banner) */}
         <div className="detail-cover__logo-layover">
-          {isDisplayableLogo(org.logo_url) ? (
+          {isDisplayableLogo(presenter.logoUrl) ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={org.logo_url}
-              alt={org.name ? `${org.name} logo` : "Organization logo"}
+              src={presenter.logoUrl}
+              alt={presenter.name ? `${presenter.name} logo` : "Organization logo"}
               className="detail-cover__avatar"
               style={{ background: "#FFFFFF", objectFit: "contain", padding: "2px" }}
             />
@@ -155,7 +156,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               {orgMonogram}
             </span>
           )}
-          <span className="detail-cover__org-badge">{org.name}</span>
+          <span className="detail-cover__org-badge">{presenter.name}</span>
         </div>
       </div>
 
@@ -215,10 +216,10 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               </>
             )}
 
-            {org.about && (
+            {presenter.about && (
               <>
-                <h2>About {org.name}</h2>
-                <p>{org.about}</p>
+                <h2>About {presenter.name}</h2>
+                <p>{presenter.about}</p>
               </>
             )}
           </div>
@@ -227,13 +228,13 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
         {/* Right Aside: Key Details Card + Unverified Notice */}
         <div className="pane__aside-stack">
         <aside className="pane__aside aside-cta">
-          {/* Organization Header Badge with Purple Verified Tick */}
+          {/* Organization/Chapter Header Badge with Purple Verified Tick */}
           <div className="flex items-center gap-2.5 pb-3 mb-3 border-b border-[#E7E4DC]">
-            <OrgAvatar name={org.name} logoUrl={org.logo_url} color={orgColor} size="md" className="shadow-xs" />
+            <OrgAvatar name={presenter.name} logoUrl={presenter.logoUrl} color={orgColor} size="md" className="shadow-xs" />
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="font-['Oswald'] font-bold text-[17px] leading-tight text-[#24262D] truncate">
-                  {org.name}
+                  {presenter.name}
                 </span>
                 {/* Purple Verified Circular Rosette Badge */}
                 <svg
