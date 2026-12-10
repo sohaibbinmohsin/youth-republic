@@ -37,6 +37,11 @@ export interface OpportunityCard {
   deactivatedAt: string | null;
   createdAt: string | null;
   coverImageUrl?: string | null;
+  submittedByStaffId?: string | null;
+  submittedAt?: string | null;
+  reviewedByStaffId?: string | null;
+  reviewedAt?: string | null;
+  rejectionReason?: string | null;
 }
 
 export interface ListOpportunitiesResult {
@@ -72,10 +77,14 @@ export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   return "open";
 }
 
+const NON_PUBLIC_STATUSES = new Set<string>(["draft", "pending_approval", "rejected"]);
+
 const CARD_SELECT =
   "id, name, type, description, location, city, venue, is_online, status_override, capacity, chapter_id, impact_stats, cover_image_url, " +
   "application_open_at, application_deadline, activity_start_at, activity_end_at, " +
-  "deactivated_at, created_at, organization_id, organizations(name, logo_url)";
+  "deactivated_at, created_at, organization_id, " +
+  "submitted_by_staff_id, submitted_at, reviewed_by_staff_id, reviewed_at, rejection_reason, " +
+  "organizations(name, logo_url)";
 
 interface QueryScope {
   // When set, the query (and its facets) is confined to this org.
@@ -132,6 +141,11 @@ function toCard(o: Record<string, unknown>, filledCount: number): OpportunityCar
     deactivatedAt: (o.deactivated_at ?? null) as string | null,
     createdAt: (o.created_at ?? null) as string | null,
     coverImageUrl: (o.cover_image_url ?? null) as string | null,
+    submittedByStaffId: (o.submitted_by_staff_id ?? null) as string | null,
+    submittedAt: (o.submitted_at ?? null) as string | null,
+    reviewedByStaffId: (o.reviewed_by_staff_id ?? null) as string | null,
+    reviewedAt: (o.reviewed_at ?? null) as string | null,
+    rejectionReason: (o.rejection_reason ?? null) as string | null,
     computedStatus: computeOpportunityStatus({
       statusOverride: (o.status_override ?? null) as string | null,
       applicationOpenAt: (o.application_open_at ?? null) as string | null,
@@ -178,7 +192,9 @@ async function computeFacets(
   const { data, error } = await facetQuery;
   if (error) throw error;
   let rows = (data ?? []) as unknown as Record<string, unknown>[];
-  if (scope.excludeDrafts) rows = rows.filter((r) => (r.status_override ?? null) !== "draft");
+  if (scope.excludeDrafts) {
+    rows = rows.filter((r) => !NON_PUBLIC_STATUSES.has(String(r.status_override ?? "")));
+  }
 
   const cities = [...new Set(
     rows.map((r) => r.location).filter((c): c is string => typeof c === "string" && c.length > 0),
@@ -227,7 +243,7 @@ async function runOpportunityQuery(
 
   let rows = (data ?? []) as unknown as Record<string, unknown>[];
   if (scope.excludeDrafts) {
-    rows = rows.filter((r) => (r.status_override ?? null) !== "draft");
+    rows = rows.filter((r) => !NON_PUBLIC_STATUSES.has(String(r.status_override ?? "")));
   }
   const filled = await filledCountsByOpportunity(supabase, rows.map((r) => r.id as string));
   let opportunities = rows.map((r) => toCard(r, filled.get(r.id as string) ?? 0));

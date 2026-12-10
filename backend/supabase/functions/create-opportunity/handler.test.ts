@@ -246,3 +246,123 @@ Deno.test("createOpportunity persists coverImageUrl directly on insert", async (
   assertEquals(inserted[0].chapter_id, "ch-1");
 });
 
+function makeMockCreateSupabase(inserted: Record<string, unknown>[]) {
+  return {
+    from: (table: string) => ({
+      insert: (row: Record<string, unknown>) => {
+        if (table === "opportunities") {
+          inserted.push(row);
+          return {
+            select: () => ({
+              single: async () => ({ data: { id: "opp-mock-1" }, error: null }),
+            }),
+          };
+        }
+        return { error: null };
+      },
+    }),
+  } as unknown as import("@supabase/supabase-js").SupabaseClient;
+}
+
+Deno.test("createOpportunity: non-direct role creating a non-draft drive is coerced to pending_approval", async () => {
+  const inserted: Record<string, unknown>[] = [];
+  const claims: StaffClaims = {
+    actorType: "staff",
+    staffId: "staff-chapter-1",
+    platformOwner: false,
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [{
+      organizationId: "org-1",
+      module: "youth-republic",
+      permissions: ["opportunities:write"],
+      canPublishDrivesDirectly: false,
+    }],
+  };
+
+  await createOpportunity(makeMockCreateSupabase(inserted), claims, {
+    organizationId: "org-1",
+    name: "Chapter Drive",
+    type: "event",
+    statusOverride: "open",
+  });
+
+  assertEquals(inserted.length, 1);
+  assertEquals(inserted[0].status_override, "pending_approval");
+  assertEquals(inserted[0].submitted_by_staff_id, "staff-chapter-1");
+  assertEquals(typeof inserted[0].submitted_at, "string");
+  assertEquals(inserted[0].rejection_reason, null);
+});
+
+Deno.test("createOpportunity: non-direct role saving a draft preserves status_override = 'draft'", async () => {
+  const inserted: Record<string, unknown>[] = [];
+  const claims: StaffClaims = {
+    actorType: "staff",
+    staffId: "staff-chapter-1",
+    platformOwner: false,
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-1" }],
+    moduleAccess: [{
+      organizationId: "org-1",
+      module: "youth-republic",
+      permissions: ["opportunities:write"],
+      canPublishDrivesDirectly: false,
+    }],
+  };
+
+  await createOpportunity(makeMockCreateSupabase(inserted), claims, {
+    organizationId: "org-1",
+    name: "Draft Drive",
+    type: "event",
+    statusOverride: "draft",
+  });
+
+  assertEquals(inserted.length, 1);
+  assertEquals(inserted[0].status_override, "draft");
+  assertEquals(inserted[0].submitted_by_staff_id, undefined);
+});
+
+Deno.test("createOpportunity: multi-org user (true in Org A, false in Org B) is coerced to pending_approval in Org B and publishes directly in Org A", async () => {
+  const insertedA: Record<string, unknown>[] = [];
+  const insertedB: Record<string, unknown>[] = [];
+  const claims: StaffClaims = {
+    actorType: "staff",
+    staffId: "staff-multi",
+    platformOwner: false,
+    canVerifyIdentity: false,
+    orgRoles: [{ organizationId: "org-a" }, { organizationId: "org-b" }],
+    moduleAccess: [
+      {
+        organizationId: "org-a",
+        module: "youth-republic",
+        permissions: ["opportunities:write"],
+        canPublishDrivesDirectly: true,
+      },
+      {
+        organizationId: "org-b",
+        module: "youth-republic",
+        permissions: ["opportunities:write"],
+        canPublishDrivesDirectly: false,
+      },
+    ],
+  };
+
+  await createOpportunity(makeMockCreateSupabase(insertedA), claims, {
+    organizationId: "org-a",
+    name: "Org A Drive",
+    type: "event",
+    statusOverride: "open",
+  });
+  assertEquals(insertedA[0].status_override, "open");
+
+  await createOpportunity(makeMockCreateSupabase(insertedB), claims, {
+    organizationId: "org-b",
+    name: "Org B Drive",
+    type: "event",
+  });
+  assertEquals(insertedB[0].status_override, "pending_approval");
+  assertEquals(insertedB[0].submitted_by_staff_id, "staff-multi");
+  assertEquals(insertedB[0].rejection_reason, null);
+});
+
+

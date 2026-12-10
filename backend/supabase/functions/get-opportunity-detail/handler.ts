@@ -33,6 +33,12 @@ export interface OpportunityDetail {
   orgAbout: string | null;
   orgLogoUrl: string | null;
   applicationForm: FormDefinition;
+  createdBy?: string | null;
+  submittedByStaffId?: string | null;
+  submittedAt?: string | null;
+  reviewedByStaffId?: string | null;
+  reviewedAt?: string | null;
+  rejectionReason?: string | null;
 }
 
 export async function getOpportunityDetail(
@@ -45,6 +51,7 @@ export async function getOpportunityDetail(
       "id, name, description, about, duties, eligibility, what_to_bring, type, location, city, venue, is_online, " +
         "application_open_at, application_deadline, activity_start_at, activity_end_at, capacity, " +
         "status_override, deactivated_at, organization_id, chapter_id, impact_stats, application_form, cover_image_url, " +
+        "created_by, submitted_by_staff_id, submitted_at, reviewed_by_staff_id, reviewed_at, rejection_reason, " +
         "organizations(name, about, logo_url)",
     )
     .eq("id", input.opportunityId)
@@ -92,5 +99,11 @@ export async function getOpportunityDetail(
     orgAbout: (org.about ?? null) as string | null,
     orgLogoUrl: (org.logo_url ?? null) as string | null,
     applicationForm: row.application_form as FormDefinition,
+    createdBy: (row.created_by ?? null) as string | null,
+    submittedByStaffId: (row.submitted_by_staff_id ?? null) as string | null,
+    submittedAt: (row.submitted_at ?? null) as string | null,
+    reviewedByStaffId: (row.reviewed_by_staff_id ?? null) as string | null,
+    reviewedAt: (row.reviewed_at ?? null) as string | null,
+    rejectionReason: (row.rejection_reason ?? null) as string | null,
   };
 }

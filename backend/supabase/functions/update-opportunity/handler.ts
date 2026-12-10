@@ -1,5 +1,10 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
+import {
+  staffCanPublishDrivesDirectly,
+  staffHasPermission,
+  type StaffClaims,
+} from "../_shared/verifyStaffToken.ts";
+import { verifyDriveApprovalGrant } from "../_shared/driveApprovalGrant.ts";
 import { validateFormDefinition } from "../_shared/forms.ts";
 
 export interface UpdateOpportunityInput {
@@ -24,9 +29,14 @@ export interface UpdateOpportunityInput {
   applicationForm?: unknown;
   capacity?: number | null;
   statusOverride?: string;
+  rejectionReason?: string | null;
   deactivatedAt?: string | null;
   hardDelete?: boolean;
   coverImageUrl?: string | null;
+}
+
+export interface UpdateOpportunityOptions {
+  driveApprovalGrant?: string | null;
 }
 
 function canEditOpportunity(
@@ -55,13 +65,16 @@ export async function updateOpportunity(
   supabase: SupabaseClient,
   staffClaims: StaffClaims,
   input: UpdateOpportunityInput,
+  options?: UpdateOpportunityOptions,
 ): Promise<{ opportunityId: string }> {
   // Authorize against the opportunity's STORED organization_id, never the
   // client-supplied input.organizationId. This handler runs on the service-role
   // client, which bypasses RLS entirely, so RLS cannot backstop this check.
   const { data: opportunity, error: fetchError } = await supabase
     .from("opportunities")
-    .select("id, organization_id, name, chapter_id, created_by, is_online, city, venue, location")
+    .select(
+      "id, organization_id, name, chapter_id, created_by, is_online, city, venue, location, status_override, submitted_by_staff_id",
+    )
     .eq("id", input.opportunityId)
     .single();
   if (fetchError) throw fetchError;
@@ -119,6 +132,7 @@ export async function updateOpportunity(
     || input.applicationForm !== undefined
     || input.capacity !== undefined
     || input.statusOverride !== undefined
+    || input.rejectionReason !== undefined
     || input.coverImageUrl !== undefined;
 
   if (touchesOtherFields && !canEditOpportunity(staffClaims, opportunity)) {
@@ -176,10 +190,80 @@ export async function updateOpportunity(
     patch.application_form = v.def;
   }
   if (input.capacity !== undefined) patch.capacity = input.capacity;
-  if (input.statusOverride !== undefined) patch.status_override = input.statusOverride;
   if (input.deactivatedAt !== undefined) patch.deactivated_at = input.deactivatedAt;
   if (input.coverImageUrl !== undefined) {
     patch.cover_image_url = input.coverImageUrl?.trim() || null;
+  }
+
+  if (touchesOtherFields) {
+    const canPublishDirectly = staffCanPublishDrivesDirectly(staffClaims, opportunity.organization_id);
+    const grant = options?.driveApprovalGrant
+      ? await verifyDriveApprovalGrant(
+        options.driveApprovalGrant,
+        input.opportunityId,
+        opportunity.organization_id,
+      )
+      : null;
+    if (grant && grant.reviewerStaffId !== staffClaims.staffId) {
+      throw new Error("forbidden");
+    }
+
+    const currentStatus = (opportunity.status_override as string | null | undefined) ?? null;
+    const liveStatuses = new Set<string | null>([null, "open", "coming_soon", "in_progress", "closed"]);
+    const nowIso = new Date().toISOString();
+
+    if (grant) {
+      if (grant.decision === "approved") {
+        if (input.statusOverride !== undefined && input.statusOverride !== "open") {
+          throw new Error("forbidden");
+        }
+        patch.status_override = "open";
+        patch.reviewed_by_staff_id = grant.reviewerStaffId;
+        patch.reviewed_at = nowIso;
+        patch.rejection_reason = null;
+      } else {
+        if (input.statusOverride !== undefined && input.statusOverride !== "rejected") {
+          throw new Error("forbidden");
+        }
+        patch.status_override = "rejected";
+        patch.reviewed_by_staff_id = grant.reviewerStaffId;
+        patch.reviewed_at = nowIso;
+        patch.rejection_reason = input.rejectionReason !== undefined
+          ? (input.rejectionReason?.trim() || null)
+          : grant.rejectionReason;
+      }
+    } else if (canPublishDirectly) {
+      if (input.statusOverride !== undefined) {
+        patch.status_override = input.statusOverride;
+        if (input.statusOverride === "open" || input.statusOverride === "rejected") {
+          patch.reviewed_by_staff_id = staffClaims.staffId;
+          patch.reviewed_at = nowIso;
+          patch.rejection_reason = input.statusOverride === "rejected"
+            ? (input.rejectionReason?.trim() || null)
+            : null;
+        }
+      } else if (input.rejectionReason !== undefined) {
+        patch.rejection_reason = input.rejectionReason?.trim() || null;
+      }
+    } else {
+      if (currentStatus === "pending_approval" && opportunity.submitted_by_staff_id !== staffClaims.staffId) {
+        throw new Error("forbidden");
+      }
+      if (input.statusOverride === "rejected") {
+        throw new Error("forbidden");
+      }
+      if (input.statusOverride === "draft") {
+        patch.status_override = "draft";
+      } else if (input.statusOverride !== undefined || liveStatuses.has(currentStatus)) {
+        patch.status_override = "pending_approval";
+        patch.submitted_by_staff_id = staffClaims.staffId;
+        patch.submitted_at = nowIso;
+        patch.rejection_reason = null;
+      } else if (currentStatus === "pending_approval") {
+        patch.submitted_at = nowIso;
+        patch.rejection_reason = null;
+      }
+    }
   }
 
   const { error } = await supabase

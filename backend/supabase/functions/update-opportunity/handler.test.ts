@@ -2,18 +2,29 @@ import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/asser
 import { createClient } from "@supabase/supabase-js";
 import { updateOpportunity } from "./handler.ts";
 import type { StaffClaims } from "../_shared/verifyStaffToken.ts";
+import { signDriveApprovalGrant } from "../_shared/driveApprovalGrant.ts";
 
 function testClient() {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 }
 
-const staffClaims = (orgId: string, permission: string, staffId = crypto.randomUUID()): StaffClaims => ({
+const staffClaims = (
+  orgId: string,
+  permission: string,
+  staffId = crypto.randomUUID(),
+  canPublishDrivesDirectly = true,
+): StaffClaims => ({
   actorType: "staff",
   staffId,
   platformOwner: false,
   canVerifyIdentity: false,
   orgRoles: [{ organizationId: orgId }],
-  moduleAccess: [{ organizationId: orgId, module: "youth-republic", permissions: [permission] }],
+  moduleAccess: [{
+    organizationId: orgId,
+    module: "youth-republic",
+    permissions: [permission],
+    canPublishDrivesDirectly,
+  }],
 });
 
 async function seedOrg(supabase: ReturnType<typeof testClient>): Promise<string> {
@@ -280,7 +291,12 @@ Deno.test("updateOpportunity lets staff with opportunities:delete reactivate an 
   assertEquals(updated!.opportunity_status, "open");
 });
 
-const scopedClaims = (orgId: string, permission: string, scopes?: Record<string, string[]>): StaffClaims => ({
+const scopedClaims = (
+  orgId: string,
+  permission: string,
+  scopes?: Record<string, string[]>,
+  canPublishDrivesDirectly = true,
+): StaffClaims => ({
   actorType: "staff",
   staffId: crypto.randomUUID(),
   platformOwner: false,
@@ -290,6 +306,7 @@ const scopedClaims = (orgId: string, permission: string, scopes?: Record<string,
     organizationId: orgId,
     module: "youth-republic",
     permissions: [permission],
+    canPublishDrivesDirectly,
     ...(scopes ? { chapterScopes: scopes } : {}),
   }],
 });
@@ -479,5 +496,228 @@ Deno.test("updateOpportunity allows chapter-scoped opportunities:write holder to
     "forbidden",
   );
 });
+
+function makeMockUpdateSupabase(
+  row: {
+    id?: string;
+    organization_id?: string;
+    name?: string;
+    chapter_id?: string | null;
+    created_by?: string | null;
+    status_override?: string | null;
+    submitted_by_staff_id?: string | null;
+  },
+  patches: Record<string, unknown>[],
+) {
+  return {
+    from: (_table: string) => ({
+      select: () => ({
+        eq: () => ({
+          single: async () => ({
+            data: {
+              id: row.id ?? "opp-1",
+              organization_id: row.organization_id ?? "org-1",
+              name: row.name ?? "Drive",
+              chapter_id: row.chapter_id ?? null,
+              created_by: row.created_by ?? null,
+              is_online: false,
+              city: "Lahore",
+              venue: null,
+              location: "Lahore",
+              status_override: row.status_override ?? null,
+              submitted_by_staff_id: row.submitted_by_staff_id ?? null,
+            },
+            error: null,
+          }),
+        }),
+      }),
+      update: (patch: Record<string, unknown>) => {
+        patches.push(patch);
+        return { eq: () => ({ eq: () => ({ error: null }) }) };
+      },
+      insert: () => ({ error: null }),
+    }),
+  } as unknown as import("@supabase/supabase-js").SupabaseClient;
+}
+
+Deno.test("updateOpportunity: non-direct role submitting a draft is coerced to pending_approval", async () => {
+  const patches: Record<string, unknown>[] = [];
+  const claims = staffClaims("org-1", "opportunities:write", "staff-submitter", false);
+
+  await updateOpportunity(
+    makeMockUpdateSupabase({ status_override: "draft", created_by: "staff-submitter" }, patches),
+    claims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      statusOverride: "open",
+    },
+  );
+
+  assertEquals(patches.length, 1);
+  assertEquals(patches[0].status_override, "pending_approval");
+  assertEquals(patches[0].submitted_by_staff_id, "staff-submitter");
+  assertEquals(typeof patches[0].submitted_at, "string");
+  assertEquals(patches[0].rejection_reason, null);
+});
+
+Deno.test("updateOpportunity: non-direct role editing an already-live drive transitions it to pending_approval", async () => {
+  for (const liveStatus of [null, "open", "coming_soon", "in_progress", "closed"]) {
+    const patches: Record<string, unknown>[] = [];
+    const claims = staffClaims("org-1", "opportunities:update", "staff-editor", false);
+
+    await updateOpportunity(
+      makeMockUpdateSupabase({ status_override: liveStatus }, patches),
+      claims,
+      {
+        opportunityId: "opp-1",
+        organizationId: "org-1",
+        name: "Edited Live Drive",
+      },
+    );
+
+    assertEquals(patches.length, 1);
+    assertEquals(patches[0].status_override, "pending_approval");
+    assertEquals(patches[0].submitted_by_staff_id, "staff-editor");
+    assertEquals(typeof patches[0].submitted_at, "string");
+    assertEquals(patches[0].rejection_reason, null);
+  }
+});
+
+Deno.test("updateOpportunity: non-submitter non-direct role cannot edit a pending_approval drive, while original submitter and direct publisher can", async () => {
+  const nonSubmitterClaims = staffClaims("org-1", "opportunities:update", "city-lead-1", false);
+  const submitterClaims = staffClaims("org-1", "opportunities:update", "chapter-lead-1", false);
+  const directPublisherClaims = staffClaims("org-1", "opportunities:update", "org-admin-1", true);
+
+  await assertRejects(
+    () =>
+      updateOpportunity(
+        makeMockUpdateSupabase(
+          { status_override: "pending_approval", submitted_by_staff_id: "chapter-lead-1" },
+          [],
+        ),
+        nonSubmitterClaims,
+        {
+          opportunityId: "opp-1",
+          organizationId: "org-1",
+          name: "City Lead Direct Edit",
+        },
+      ),
+    Error,
+    "forbidden",
+  );
+
+  const submitterPatches: Record<string, unknown>[] = [];
+  await updateOpportunity(
+    makeMockUpdateSupabase(
+      { status_override: "pending_approval", submitted_by_staff_id: "chapter-lead-1" },
+      submitterPatches,
+    ),
+    submitterClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      name: "Submitter Edit",
+    },
+  );
+  assertEquals(submitterPatches.length, 1);
+  assertEquals(submitterPatches[0].name, "Submitter Edit");
+
+  const adminPatches: Record<string, unknown>[] = [];
+  await updateOpportunity(
+    makeMockUpdateSupabase(
+      { status_override: "pending_approval", submitted_by_staff_id: "chapter-lead-1" },
+      adminPatches,
+    ),
+    directPublisherClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      name: "Admin Edit",
+    },
+  );
+  assertEquals(adminPatches.length, 1);
+  assertEquals(adminPatches[0].name, "Admin Edit");
+});
+
+Deno.test("updateOpportunity: valid driveApprovalGrant allows approving or rejecting a pending_approval drive", async () => {
+  Deno.env.set("STAFF_JWT_SECRET", "test-shared-secret-32-characters!");
+  const cityLeadClaims = staffClaims("org-1", "opportunities:update", "city-lead-1", false);
+
+  const approveGrant = await signDriveApprovalGrant({
+    opportunityId: "opp-1",
+    organizationId: "org-1",
+    decision: "approved",
+    reviewerStaffId: "city-lead-1",
+  });
+  const approvePatches: Record<string, unknown>[] = [];
+  await updateOpportunity(
+    makeMockUpdateSupabase(
+      { status_override: "pending_approval", submitted_by_staff_id: "chapter-lead-1" },
+      approvePatches,
+    ),
+    cityLeadClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      statusOverride: "open",
+    },
+    { driveApprovalGrant: approveGrant },
+  );
+  assertEquals(approvePatches.length, 1);
+  assertEquals(approvePatches[0].status_override, "open");
+  assertEquals(approvePatches[0].reviewed_by_staff_id, "city-lead-1");
+  assertEquals(typeof approvePatches[0].reviewed_at, "string");
+  assertEquals(approvePatches[0].rejection_reason, null);
+
+  const rejectGrant = await signDriveApprovalGrant({
+    opportunityId: "opp-1",
+    organizationId: "org-1",
+    decision: "rejected",
+    reviewerStaffId: "city-lead-1",
+    rejectionReason: "Missing venue details",
+  });
+  const rejectPatches: Record<string, unknown>[] = [];
+  await updateOpportunity(
+    makeMockUpdateSupabase(
+      { status_override: "pending_approval", submitted_by_staff_id: "chapter-lead-1" },
+      rejectPatches,
+    ),
+    cityLeadClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      statusOverride: "rejected",
+      rejectionReason: "Missing venue details",
+    },
+    { driveApprovalGrant: rejectGrant },
+  );
+  assertEquals(rejectPatches.length, 1);
+  assertEquals(rejectPatches[0].status_override, "rejected");
+  assertEquals(rejectPatches[0].reviewed_by_staff_id, "city-lead-1");
+  assertEquals(typeof rejectPatches[0].reviewed_at, "string");
+  assertEquals(rejectPatches[0].rejection_reason, "Missing venue details");
+});
+
+Deno.test("updateOpportunity: direct publisher publishes and edits live drives directly without grant", async () => {
+  const patches: Record<string, unknown>[] = [];
+  const adminClaims = staffClaims("org-1", "opportunities:update", "org-admin-1", true);
+
+  await updateOpportunity(
+    makeMockUpdateSupabase({ status_override: "open" }, patches),
+    adminClaims,
+    {
+      opportunityId: "opp-1",
+      organizationId: "org-1",
+      name: "Direct Admin Edit",
+      statusOverride: "open",
+    },
+  );
+
+  assertEquals(patches.length, 1);
+  assertEquals(patches[0].status_override, "open");
+  assertEquals(patches[0].name, "Direct Admin Edit");
+});
+
 
 
