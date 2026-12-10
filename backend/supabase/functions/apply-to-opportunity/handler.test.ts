@@ -17,7 +17,13 @@ interface SbOpts {
   deactivatedAt?: string | null;
   statusOverride?: string | null;
   applicationDeadline?: string | null;
-  capture?: { application?: Record<string, unknown>; updatedApp?: Record<string, unknown> };
+  activeChapters?: Array<{ id: string; name?: string; city?: string | null }>;
+  capture?: {
+    application?: Record<string, unknown>;
+    updatedApp?: Record<string, unknown>;
+    chapterLinkDeletes?: Array<Record<string, unknown>>;
+    chapterLinkUpserts?: Array<Record<string, unknown>>;
+  };
 }
 
 function sb(opts: SbOpts = {}) {
@@ -25,9 +31,13 @@ function sb(opts: SbOpts = {}) {
     { id: "v1", full_name: "Ayesha", email: "a@b.com", phone: "123", id_doc_number: "35202-1", emergency_contact: { name: "Parent", phone: "0300-0000000" } };
   return {
     from(table: string) {
+      let mode: "select" | "delete" = "select";
+      const eqFilters: Record<string, unknown> = {};
       const api = {
-        select() { return api; },
-        eq() { return api; },
+        select() { mode = "select"; return api; },
+        delete() { mode = "delete"; return api; },
+        eq(col: string, val: unknown) { eqFilters[col] = val; return api; },
+        neq() { return api; },
         or() { return api; },
         in() { return api; },
         is() { return api; },
@@ -68,7 +78,24 @@ function sb(opts: SbOpts = {}) {
             },
           };
         },
-        async then(res: (v: unknown) => void) { res({ error: null }); },
+        async upsert(payload: Record<string, unknown>) {
+          if (table === "volunteer_chapter_link" && opts.capture) {
+            opts.capture.chapterLinkUpserts ??= [];
+            opts.capture.chapterLinkUpserts.push(payload);
+          }
+          return { error: null };
+        },
+        async then(res: (v: unknown) => void) {
+          if (table === "chapters" && mode === "select") {
+            res({ data: opts.activeChapters ?? [], error: null });
+            return;
+          }
+          if (table === "volunteer_chapter_link" && mode === "delete" && opts.capture) {
+            opts.capture.chapterLinkDeletes ??= [];
+            opts.capture.chapterLinkDeletes.push({ ...eqFilters });
+          }
+          res({ error: null });
+        },
       };
       return api;
     },
@@ -238,4 +265,134 @@ Deno.test("happy path snapshots the form and promotes the applicant columns", as
   assertEquals(app.applicant_email, "a@b.com");
   assertEquals(app.applicant_phone, "123");
   assertEquals(app.consent_accepted, true);
+});
+
+Deno.test("throws invalid_chapter when org has active chapters and chapterAffiliation is omitted", async () => {
+  await assertRejects(
+    () =>
+      applyToOpportunity(
+        sb({ activeChapters: [{ id: "ch-1", name: "Lahore", city: "Lahore" }] }),
+        {
+          volunteerId: "v1",
+          authUserId: "u1",
+          opportunityId: "opp1",
+          answers: { why: "I care", consent: true },
+        },
+      ),
+    Error,
+    "invalid_chapter",
+  );
+});
+
+Deno.test("upserts volunteer_chapter_link, replaces prior org links, and stores chapter_affiliation when affiliated with listed chapter", async () => {
+  const capture: SbOpts["capture"] = {};
+  const r = await applyToOpportunity(
+    sb({ activeChapters: [{ id: "ch-1", name: "Lahore", city: "Lahore" }], capture }),
+    {
+      volunteerId: "v1",
+      authUserId: "u1",
+      opportunityId: "opp1",
+      answers: { why: "I care", consent: true },
+      chapterAffiliation: { affiliated: true, chapterId: "ch-1" },
+    },
+  );
+  assertEquals(r.applicationId, "app-new");
+  assertEquals(capture.application?.chapter_affiliation, { affiliated: true, chapterId: "ch-1" });
+  assertEquals(capture.chapterLinkDeletes, [{ volunteer_id: "v1", organization_id: "org1" }]);
+  assertEquals(capture.chapterLinkUpserts, [{
+    volunteer_id: "v1",
+    chapter_id: "ch-1",
+    organization_id: "org1",
+  }]);
+});
+
+Deno.test("throws invalid_chapter when chapterId is from another org or inactive", async () => {
+  await assertRejects(
+    () =>
+      applyToOpportunity(
+        sb({ activeChapters: [{ id: "ch-1", name: "Lahore", city: "Lahore" }] }),
+        {
+          volunteerId: "v1",
+          authUserId: "u1",
+          opportunityId: "opp1",
+          answers: { why: "I care", consent: true },
+          chapterAffiliation: { affiliated: true, chapterId: "ch-other-or-inactive" },
+        },
+      ),
+    Error,
+    "invalid_chapter",
+  );
+});
+
+Deno.test("throws invalid_chapter when affiliated with Other chapter but otherChapterName is blank", async () => {
+  await assertRejects(
+    () =>
+      applyToOpportunity(
+        sb({ activeChapters: [{ id: "ch-1", name: "Lahore", city: "Lahore" }] }),
+        {
+          volunteerId: "v1",
+          authUserId: "u1",
+          opportunityId: "opp1",
+          answers: { why: "I care", consent: true },
+          chapterAffiliation: { affiliated: true, chapterId: null, otherChapterName: "   " },
+        },
+      ),
+    Error,
+    "invalid_chapter",
+  );
+});
+
+Deno.test("deletes prior org volunteer_chapter_link and stores chapter_affiliation for Other chapter name", async () => {
+  const capture: SbOpts["capture"] = {};
+  const r = await applyToOpportunity(
+    sb({ activeChapters: [{ id: "ch-1", name: "Lahore", city: "Lahore" }], capture }),
+    {
+      volunteerId: "v1",
+      authUserId: "u1",
+      opportunityId: "opp1",
+      answers: { why: "I care", consent: true },
+      chapterAffiliation: { affiliated: true, chapterId: null, otherChapterName: "Quetta Youth" },
+    },
+  );
+  assertEquals(r.applicationId, "app-new");
+  assertEquals(capture.application?.chapter_affiliation, {
+    affiliated: true,
+    chapterId: null,
+    otherChapterName: "Quetta Youth",
+  });
+  assertEquals(capture.chapterLinkDeletes, [{ volunteer_id: "v1", organization_id: "org1" }]);
+  assertEquals(capture.chapterLinkUpserts, undefined);
+});
+
+Deno.test("deletes prior org volunteer_chapter_link and stores chapter_affiliation when affiliated is false", async () => {
+  const capture: SbOpts["capture"] = {};
+  const r = await applyToOpportunity(
+    sb({ activeChapters: [{ id: "ch-1", name: "Lahore", city: "Lahore" }], capture }),
+    {
+      volunteerId: "v1",
+      authUserId: "u1",
+      opportunityId: "opp1",
+      answers: { why: "I care", consent: true },
+      chapterAffiliation: { affiliated: false },
+    },
+  );
+  assertEquals(r.applicationId, "app-new");
+  assertEquals(capture.application?.chapter_affiliation, { affiliated: false });
+  assertEquals(capture.chapterLinkDeletes, [{ volunteer_id: "v1", organization_id: "org1" }]);
+  assertEquals(capture.chapterLinkUpserts, undefined);
+});
+
+Deno.test("succeeds normally when org has 0 active chapters and chapterAffiliation is omitted", async () => {
+  const capture: SbOpts["capture"] = {};
+  const r = await applyToOpportunity(
+    sb({ activeChapters: [], capture }),
+    {
+      volunteerId: "v1",
+      authUserId: "u1",
+      opportunityId: "opp1",
+      answers: { why: "I care", consent: true },
+    },
+  );
+  assertEquals(r.applicationId, "app-new");
+  assertEquals(capture.application?.chapter_affiliation, null);
 });

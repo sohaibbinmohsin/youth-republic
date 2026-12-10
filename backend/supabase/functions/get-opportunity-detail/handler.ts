@@ -32,6 +32,7 @@ export interface OpportunityDetail {
   orgName: string;
   orgAbout: string | null;
   orgLogoUrl: string | null;
+  orgChapters: Array<{ id: string; name: string; city: string | null }>;
   applicationForm: FormDefinition;
 }
 
@@ -57,6 +58,20 @@ export async function getOpportunityDetail(
     about?: string | null;
     logo_url?: string | null;
   };
+
+  const { data: chaptersData, error: chaptersError } = await supabase
+    .from("chapters")
+    .select("id, name, city")
+    .eq("organization_id", row.organization_id as string)
+    .eq("status", "active")
+    .order("name");
+  if (chaptersError) throw chaptersError;
+
+  const orgChapters = (chaptersData ?? []).map((c) => ({
+    id: c.id as string,
+    name: c.name as string,
+    city: (c.city ?? null) as string | null,
+  }));
 
   return {
     id: row.id as string,
@@ -91,6 +106,7 @@ export async function getOpportunityDetail(
     orgName: (org.name ?? "") as string,
     orgAbout: (org.about ?? null) as string | null,
     orgLogoUrl: (org.logo_url ?? null) as string | null,
+    orgChapters,
     applicationForm: row.application_form as FormDefinition,
   };
 }

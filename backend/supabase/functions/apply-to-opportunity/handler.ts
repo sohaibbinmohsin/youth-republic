@@ -3,6 +3,12 @@ import { SupabaseClient } from "@supabase/supabase-js";
 import { validateAnswers, resolveConsent, type FormDefinition } from "../_shared/forms.ts";
 import { computeOpportunityStatus } from "../_shared/opportunityStatus.ts";
 
+export interface ChapterAffiliationInput {
+  affiliated: boolean;
+  chapterId?: string | null;
+  otherChapterName?: string | null;
+}
+
 export interface ApplyToOpportunityInput {
   volunteerId: string;
   authUserId: string;
@@ -10,6 +16,7 @@ export interface ApplyToOpportunityInput {
   answers: Record<string, unknown>;
   attachmentIds?: string[];
   emailVerified?: boolean;
+  chapterAffiliation?: ChapterAffiliationInput;
 }
 export interface ApplyToOpportunityResult { applicationId: string; }
 
@@ -18,6 +25,45 @@ function hasEmergencyContact(value: unknown): boolean {
   const contact = value as { name?: unknown; phone?: unknown };
   return typeof contact.name === "string" && contact.name.trim() !== ""
     && typeof contact.phone === "string" && contact.phone.trim() !== "";
+}
+
+type ResolvedChapterAffiliation =
+  | { affiliated: false }
+  | { affiliated: true; chapterId: string }
+  | { affiliated: true; chapterId: null; otherChapterName: string };
+
+function validateChapterAffiliation(
+  input: ChapterAffiliationInput | undefined,
+  activeChapterIds: Set<string>,
+): ResolvedChapterAffiliation | null {
+  const hasActiveChapters = activeChapterIds.size > 0;
+
+  if (input === undefined || input === null) {
+    if (hasActiveChapters) throw new Error("invalid_chapter");
+    return null;
+  }
+
+  if (typeof input !== "object" || Array.isArray(input) || typeof input.affiliated !== "boolean") {
+    throw new Error("invalid_chapter");
+  }
+
+  if (!input.affiliated) {
+    return { affiliated: false };
+  }
+
+  const chapterId = input.chapterId ?? null;
+  if (chapterId !== null) {
+    if (typeof chapterId !== "string" || chapterId.trim() === "" || !activeChapterIds.has(chapterId)) {
+      throw new Error("invalid_chapter");
+    }
+    return { affiliated: true, chapterId };
+  }
+
+  const otherChapterName = typeof input.otherChapterName === "string" ? input.otherChapterName.trim() : "";
+  if (!otherChapterName) {
+    throw new Error("invalid_chapter");
+  }
+  return { affiliated: true, chapterId: null, otherChapterName };
 }
 
 export async function applyToOpportunity(
@@ -61,6 +107,16 @@ export async function applyToOpportunity(
     e.fieldErrors = result.fieldErrors;
     throw e;
   }
+
+  const { data: activeChapters, error: chaptersErr } = await supabase
+    .from("chapters")
+    .select("id")
+    .eq("organization_id", opp.organization_id)
+    .eq("status", "active");
+  if (chaptersErr) throw chaptersErr;
+
+  const activeChapterIds = new Set((activeChapters ?? []).map((c) => c.id as string));
+  const chapterAffiliation = validateChapterAffiliation(input.chapterAffiliation, activeChapterIds);
 
   // Verify referenced attachments: ready application_file rows this user uploaded,
   // not yet linked to another application.
@@ -108,6 +164,7 @@ export async function applyToOpportunity(
       applicant_email: volunteer.email,
       applicant_phone: volunteer.phone,
       consent_accepted: resolveConsent(form, input.answers),
+      chapter_affiliation: chapterAffiliation,
       draft_profile: {},
     }).eq("id", existingApp.id).select("id").single();
     if (uErr) throw uErr;
@@ -125,6 +182,7 @@ export async function applyToOpportunity(
       applicant_email: volunteer.email,
       applicant_phone: volunteer.phone,
       consent_accepted: resolveConsent(form, input.answers),
+      chapter_affiliation: chapterAffiliation,
       draft_profile: {},
     }).select("id").single();
     if (iErr) {
@@ -132,6 +190,29 @@ export async function applyToOpportunity(
       throw iErr;
     }
     applicationId = app.id;
+  }
+
+  if (chapterAffiliation !== null) {
+    const { error: delErr } = await supabase
+      .from("volunteer_chapter_link")
+      .delete()
+      .eq("volunteer_id", volunteer.id)
+      .eq("organization_id", opp.organization_id);
+    if (delErr) throw delErr;
+
+    if (chapterAffiliation.affiliated && chapterAffiliation.chapterId) {
+      const { error: upsertErr } = await supabase
+        .from("volunteer_chapter_link")
+        .upsert(
+          {
+            volunteer_id: volunteer.id,
+            chapter_id: chapterAffiliation.chapterId,
+            organization_id: opp.organization_id,
+          },
+          { onConflict: "volunteer_id,chapter_id" },
+        );
+      if (upsertErr) throw upsertErr;
+    }
   }
 
   if (attachmentIds.length > 0) {
