@@ -454,3 +454,248 @@ describe("ApplyForm (dynamic)", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("ApplyForm (chapter affiliation)", () => {
+  const orgChapters = [
+    { id: "ch-lhr", name: "Lahore Chapter" },
+    { id: "ch-isb", name: "Islamabad Chapter" },
+  ];
+
+  const baseProfile = {
+    id: "vol-1",
+    fullName: "Ayesha Khan",
+    email: "ayesha.k@example.com",
+    phone: "0300 1234567",
+    emergencyContactName: "Fatima Khan",
+    emergencyContactPhone: "0300-1111111",
+  };
+
+  const oppWithoutChapters = {
+    id: "opp1",
+    organization_id: "org1",
+    organizations: { id: "org1", name: "Rizq" },
+    application_form: {
+      version: 1,
+      fields: [{ id: "why", type: "long_text", label: "Why do you want to volunteer?", required: true }],
+    },
+  } as unknown as OpportunityDetailRow;
+
+  const oppWithChapters = {
+    ...oppWithoutChapters,
+    org_chapters: orgChapters,
+  } as unknown as OpportunityDetailRow;
+
+  beforeEach(() => {
+    localStorage.clear();
+    vi.mocked(edgeFunctions.applyToOpportunity).mockReset();
+  });
+
+  it("does not render chapter affiliation question when org_chapters is empty/undefined and submits without it", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockResolvedValue({ applicationId: "app1" });
+    const onSuccess = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={onSuccess}
+        opportunity={oppWithoutChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    expect(screen.queryByText(/Are you currently associated with a/i)).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.applyToOpportunity).toHaveBeenCalledTimes(1);
+    });
+    const [payload] = vi.mocked(edgeFunctions.applyToOpportunity).mock.calls[0];
+    expect(payload.chapterAffiliation).toBeUndefined();
+    expect(onSuccess).toHaveBeenCalled();
+  });
+
+  it("renders org-branded chapter affiliation question when org_chapters has chapters and validates on submit", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={vi.fn()}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    expect(screen.getByText(/Are you currently associated with a Rizq Chapter\?/i)).toBeInTheDocument();
+    expect(screen.getByLabelText("Yes")).toBeInTheDocument();
+    expect(screen.getByLabelText("No")).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByText("Please fix the highlighted fields.")).toBeInTheDocument();
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+  });
+
+  it("reveals CustomSelect with org_chapters + Other when Yes is selected and submits selected chapterId", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockResolvedValue({ applicationId: "app1" });
+    const onSuccess = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={onSuccess}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    await user.click(screen.getByLabelText("Yes"));
+
+    const trigger = screen.getByRole("combobox", { name: /Which chapter\?/i });
+    await user.click(trigger);
+
+    const listbox = screen.getByRole("listbox");
+    expect(within(listbox).getByText("Lahore Chapter")).toBeInTheDocument();
+    expect(within(listbox).getByText("Islamabad Chapter")).toBeInTheDocument();
+    expect(within(listbox).getByText("Other")).toBeInTheDocument();
+
+    await user.click(within(listbox).getByText("Islamabad Chapter"));
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.applyToOpportunity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          opportunityId: "opp1",
+          chapterAffiliation: { affiliated: true, chapterId: "ch-isb" },
+        }),
+        "session-token",
+      );
+      expect(onSuccess).toHaveBeenCalled();
+    });
+  });
+
+  it("reveals text input when Other is selected, validates blank, and submits otherChapterName", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockResolvedValue({ applicationId: "app1" });
+    const onSuccess = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={onSuccess}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    await user.click(screen.getByLabelText("Yes"));
+    await user.click(screen.getByRole("combobox", { name: /Which chapter\?/i }));
+    await user.click(within(screen.getByRole("listbox")).getByText("Other"));
+
+    const otherInput = screen.getByLabelText(/Chapter name/i);
+    expect(otherInput).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    expect(await screen.findByText("Please fix the highlighted fields.")).toBeInTheDocument();
+    expect(edgeFunctions.applyToOpportunity).not.toHaveBeenCalled();
+
+    await user.type(otherInput, "Karachi Chapter");
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.applyToOpportunity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          opportunityId: "opp1",
+          chapterAffiliation: { affiliated: true, chapterId: null, otherChapterName: "Karachi Chapter" },
+        }),
+        "session-token",
+      );
+      expect(onSuccess).toHaveBeenCalled();
+    });
+  });
+
+  it("sends affiliated: false when No is selected", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockResolvedValue({ applicationId: "app1" });
+    const onSuccess = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={onSuccess}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+      />,
+    );
+
+    await user.click(screen.getByLabelText("No"));
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.applyToOpportunity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          opportunityId: "opp1",
+          chapterAffiliation: { affiliated: false },
+        }),
+        "session-token",
+      );
+      expect(onSuccess).toHaveBeenCalled();
+    });
+  });
+
+  it("pre-fills Yes and chapter from initialChapterId when it matches an active chapter in org_chapters", async () => {
+    vi.mocked(edgeFunctions.applyToOpportunity).mockResolvedValue({ applicationId: "app1" });
+    const onSuccess = vi.fn();
+    const user = userEvent.setup();
+
+    render(
+      <ApplyForm
+        opportunityId="opp1"
+        accessToken="session-token"
+        onSuccess={onSuccess}
+        opportunity={oppWithChapters}
+        initialVolunteerProfile={baseProfile}
+        initialChapterId="ch-lhr"
+      />,
+    );
+
+    expect(screen.getByLabelText("Yes")).toBeChecked();
+    expect(screen.getByRole("combobox", { name: /Which chapter\?/i })).toHaveTextContent("Lahore Chapter");
+
+    await user.type(screen.getByLabelText(/Why do you want to volunteer\?/), "I want to help.");
+    await user.click(screen.getByLabelText("I confirm my details are accurate and I meet the eligibility criteria."));
+    await user.click(screen.getByRole("button", { name: "Submit application" }));
+
+    await waitFor(() => {
+      expect(edgeFunctions.applyToOpportunity).toHaveBeenCalledWith(
+        expect.objectContaining({
+          opportunityId: "opp1",
+          chapterAffiliation: { affiliated: true, chapterId: "ch-lhr" },
+        }),
+        "session-token",
+      );
+      expect(onSuccess).toHaveBeenCalled();
+    });
+  });
+});
+

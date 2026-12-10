@@ -9,6 +9,7 @@ import {
   updateProfileField,
   updateSensitiveField,
   ValidationError,
+  type ChapterAffiliationPayload,
   type SensitiveFieldName,
 } from "@/lib/edgeFunctions";
 import { type FieldDef, type FormDefinition, validateAnswers } from "@/lib/forms";
@@ -113,6 +114,8 @@ export const ApplyForm = forwardRef<
     onSuccess: () => void;
     initialVolunteerProfile?: VolunteerInitialProfile | null;
     opportunity?: OpportunityDetailRow | null;
+    orgChapters?: { id: string; name: string }[];
+    initialChapterId?: string | null;
     initialAnswers?: Record<string, AnswerValue> | null;
     initialProfileDraft?: Partial<ProfileDraftState> | null;
     onDirtyChange?: (dirty: boolean) => void;
@@ -123,10 +126,13 @@ export const ApplyForm = forwardRef<
 >(function ApplyForm(
   {
     opportunityId,
+    organizationId,
     accessToken,
     onSuccess,
     initialVolunteerProfile,
     opportunity,
+    orgChapters,
+    initialChapterId,
     initialAnswers,
     initialProfileDraft,
     onDirtyChange,
@@ -140,6 +146,13 @@ export const ApplyForm = forwardRef<
     const f = opportunity?.application_form;
     return f && Array.isArray(f.fields) ? f : EMPTY_FORM;
   }, [opportunity]);
+
+  const resolvedOrgChapters = useMemo(
+    () => orgChapters ?? opportunity?.org_chapters ?? [],
+    [orgChapters, opportunity?.org_chapters],
+  );
+  const hasOrgChapters = resolvedOrgChapters.length > 0;
+  const orgName = opportunity?.organizations?.name || "this organization";
 
   const profile = initialVolunteerProfile ?? {};
   const showPendingDetails = Boolean(profile.hasPendingDetails);
@@ -210,6 +223,55 @@ export const ApplyForm = forwardRef<
   const [confirmed, setConfirmed] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const pendingUploadPromiseRef = useRef<Promise<string | null> | null>(null);
+
+  const validInitialChapterId =
+    initialChapterId && resolvedOrgChapters.some((c) => c.id === initialChapterId)
+      ? initialChapterId
+      : "";
+  const [chapterAffiliated, setChapterAffiliated] = useState<"" | "yes" | "no">(() =>
+    validInitialChapterId ? "yes" : "",
+  );
+  const [selectedChapterId, setSelectedChapterId] = useState<string>(() => validInitialChapterId);
+  const [otherChapterName, setOtherChapterName] = useState<string>("");
+
+  useEffect(() => {
+    if (!hasOrgChapters || initialChapterId !== undefined || !profile.id) return;
+    const orgId = organizationId || opportunity?.organization_id || opportunity?.organizations?.id;
+    if (!orgId) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const supabase = getBrowserSupabaseClient();
+        const { data } = await supabase
+          .from("volunteer_chapter_link")
+          .select("chapter_id")
+          .eq("volunteer_id", profile.id!)
+          .eq("organization_id", orgId)
+          .maybeSingle();
+        if (cancelled) return;
+        const linkedChapterId = (data as { chapter_id?: string | null } | null)?.chapter_id;
+        if (linkedChapterId && resolvedOrgChapters.some((c) => c.id === linkedChapterId)) {
+          setChapterAffiliated((prev) => (prev === "" ? "yes" : prev));
+          setSelectedChapterId((prev) => (prev === "" ? linkedChapterId : prev));
+        }
+      } catch {
+        // ignore lookup failure
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hasOrgChapters,
+    initialChapterId,
+    profile.id,
+    organizationId,
+    opportunity?.organization_id,
+    opportunity?.organizations?.id,
+    resolvedOrgChapters,
+  ]);
 
   // Load from local storage on mount if newer than initial props
   useEffect(() => {
@@ -515,6 +577,30 @@ export const ApplyForm = forwardRef<
         Object.assign(currentErrors, result.fieldErrors);
       }
 
+      // 3b. Validate chapter affiliation when org has active chapters
+      let chapterAffiliationPayload: ChapterAffiliationPayload | undefined;
+      if (hasOrgChapters) {
+        if (!chapterAffiliated) {
+          currentErrors.chapterAffiliated = "Please indicate whether you are associated with a chapter.";
+        } else if (chapterAffiliated === "no") {
+          chapterAffiliationPayload = { affiliated: false };
+        } else if (!selectedChapterId) {
+          currentErrors.chapterId = "Please select your chapter.";
+        } else if (selectedChapterId === "__other__") {
+          if (!otherChapterName.trim()) {
+            currentErrors.otherChapterName = "Please enter your chapter name.";
+          } else {
+            chapterAffiliationPayload = {
+              affiliated: true,
+              chapterId: null,
+              otherChapterName: otherChapterName.trim(),
+            };
+          }
+        } else {
+          chapterAffiliationPayload = { affiliated: true, chapterId: selectedChapterId };
+        }
+      }
+
       // 4. Require the fixed consent checkbox
       if (!confirmed) {
         currentErrors.confirmed = "You must confirm before submitting.";
@@ -605,6 +691,7 @@ export const ApplyForm = forwardRef<
           opportunityId,
           answers: finalAnswers,
           attachmentIds: allAttachmentIds.length > 0 ? allAttachmentIds : undefined,
+          ...(chapterAffiliationPayload ? { chapterAffiliation: chapterAffiliationPayload } : {}),
         },
         accessToken,
       );
@@ -1011,6 +1098,109 @@ export const ApplyForm = forwardRef<
                 }
               }}
             />
+          )}
+        </div>
+      )}
+
+      {hasOrgChapters && (
+        <div className="mb-4">
+          <fieldset className={fieldErrors.chapterAffiliated ? "has-error" : undefined}>
+            <legend>Are you currently associated with a {orgName} Chapter? *</legend>
+            <div className="checks">
+              <label>
+                <input
+                  type="radio"
+                  name="chapterAffiliated"
+                  value="yes"
+                  checked={chapterAffiliated === "yes"}
+                  onChange={() => {
+                    setChapterAffiliated("yes");
+                    setFieldErrors((prev) => {
+                      if (!prev.chapterAffiliated) return prev;
+                      const next = { ...prev };
+                      delete next.chapterAffiliated;
+                      return next;
+                    });
+                  }}
+                />
+                <span>Yes</span>
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="chapterAffiliated"
+                  value="no"
+                  checked={chapterAffiliated === "no"}
+                  onChange={() => {
+                    setChapterAffiliated("no");
+                    setSelectedChapterId("");
+                    setOtherChapterName("");
+                    setFieldErrors((prev) => {
+                      if (!prev.chapterAffiliated && !prev.chapterId && !prev.otherChapterName) return prev;
+                      const next = { ...prev };
+                      delete next.chapterAffiliated;
+                      delete next.chapterId;
+                      delete next.otherChapterName;
+                      return next;
+                    });
+                  }}
+                />
+                <span>No</span>
+              </label>
+            </div>
+            {fieldErrors.chapterAffiliated && <p className="field__error">{fieldErrors.chapterAffiliated}</p>}
+          </fieldset>
+
+          {chapterAffiliated === "yes" && (
+            <div className={`field mt-3 ${fieldErrors.chapterId ? "has-error" : ""}`}>
+              <label htmlFor="a-chapter-select">Which chapter? *</label>
+              <CustomSelect
+                id="a-chapter-select"
+                ariaLabel="Which chapter?"
+                value={selectedChapterId}
+                options={[
+                  ...resolvedOrgChapters.map((c) => ({ value: c.id, label: c.name })),
+                  { value: "__other__", label: "Other" },
+                ]}
+                onChange={(val) => {
+                  setSelectedChapterId(val);
+                  if (val !== "__other__") setOtherChapterName("");
+                  setFieldErrors((prev) => {
+                    if (!prev.chapterId && !prev.otherChapterName) return prev;
+                    const next = { ...prev };
+                    delete next.chapterId;
+                    delete next.otherChapterName;
+                    return next;
+                  });
+                }}
+                placeholder="Select chapter…"
+                required
+                error={Boolean(fieldErrors.chapterId)}
+              />
+              {fieldErrors.chapterId && <p className="field__error">{fieldErrors.chapterId}</p>}
+            </div>
+          )}
+
+          {chapterAffiliated === "yes" && selectedChapterId === "__other__" && (
+            <div className={`field mt-3 ${fieldErrors.otherChapterName ? "has-error" : ""}`}>
+              <label htmlFor="a-chapter-other">Chapter name *</label>
+              <input
+                id="a-chapter-other"
+                type="text"
+                value={otherChapterName}
+                onChange={(e) => {
+                  setOtherChapterName(e.target.value);
+                  setFieldErrors((prev) => {
+                    if (!prev.otherChapterName) return prev;
+                    const next = { ...prev };
+                    delete next.otherChapterName;
+                    return next;
+                  });
+                }}
+                placeholder="Enter your chapter name"
+              />
+              {fieldErrors.otherChapterName && <p className="field__error">{fieldErrors.otherChapterName}</p>}
+            </div>
           )}
         </div>
       )}
