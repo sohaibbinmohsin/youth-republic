@@ -1,6 +1,10 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
-import { readScopeChapterIds } from "../_shared/opportunityChapter.ts";
+import {
+  extractChapterIdFromAffiliation,
+  readScopeChapterIds,
+  resolveActivityHoursChapterMap,
+} from "../_shared/opportunityChapter.ts";
 
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) return value[0] ?? null;
@@ -74,21 +78,6 @@ export async function listActivityHours(
     if (opportunityIdFilter.length === 0) return { activity: [], total: 0 };
   }
 
-  const chapterIds = readScopeChapterIds(staffClaims, input.organizationId, "hours:read");
-  if (chapterIds) {
-    const { data: chapterOpps, error: chapterErr } = await supabase
-      .from("opportunities")
-      .select("id")
-      .eq("organization_id", input.organizationId)
-      .in("chapter_id", chapterIds);
-    if (chapterErr) throw chapterErr;
-    const chapterOppIds = (chapterOpps ?? []).map((o) => o.id as string);
-    opportunityIdFilter = opportunityIdFilter
-      ? opportunityIdFilter.filter((id) => chapterOppIds.includes(id))
-      : chapterOppIds;
-    if (opportunityIdFilter.length === 0) return { activity: [], total: 0 };
-  }
-
   if (input.opportunityId) {
     if (opportunityIdFilter) {
       opportunityIdFilter = opportunityIdFilter.includes(input.opportunityId) ? [input.opportunityId] : [];
@@ -96,6 +85,89 @@ export async function listActivityHours(
     } else {
       opportunityIdFilter = [input.opportunityId];
     }
+  }
+
+  let scopeOrExpr: string | null = null;
+  const chapterIds = readScopeChapterIds(staffClaims, input.organizationId, "hours:read");
+  if (chapterIds) {
+    const chapterSet = new Set(chapterIds);
+    const { data: orgOpps, error: oppErr } = await supabase
+      .from("opportunities")
+      .select("id, chapter_id")
+      .eq("organization_id", input.organizationId);
+    if (oppErr) throw oppErr;
+
+    const allowedOppSet = opportunityIdFilter ? new Set(opportunityIdFilter) : null;
+    const chapterOppIds: string[] = [];
+    const orgWideOppIds: string[] = [];
+    for (const o of orgOpps ?? []) {
+      const id = o.id as string;
+      if (allowedOppSet && !allowedOppSet.has(id)) continue;
+      if (o.chapter_id && chapterSet.has(o.chapter_id as string)) {
+        chapterOppIds.push(id);
+      } else if (!o.chapter_id) {
+        orgWideOppIds.push(id);
+      }
+    }
+
+    const orParts: string[] = [];
+    if (chapterOppIds.length > 0) {
+      orParts.push(`opportunity_id.in.(${chapterOppIds.join(",")})`);
+    }
+
+    if (orgWideOppIds.length > 0) {
+      const [{ data: apps, error: appsErr }, { data: links, error: linksErr }] = await Promise.all([
+        supabase
+          .from("applications")
+          .select("volunteer_id, opportunity_id, chapter_affiliation")
+          .in("opportunity_id", orgWideOppIds),
+        supabase
+          .from("volunteer_chapter_link")
+          .select("volunteer_id, chapter_id, linked_at")
+          .eq("organization_id", input.organizationId)
+          .order("linked_at", { ascending: false }),
+      ]);
+      if (appsErr) throw appsErr;
+      if (linksErr) throw linksErr;
+
+      const latestLinkByVol = new Map<string, string>();
+      for (const l of links ?? []) {
+        const volId = l.volunteer_id as string;
+        if (!latestLinkByVol.has(volId) && typeof l.chapter_id === "string") {
+          latestLinkByVol.set(volId, l.chapter_id);
+        }
+      }
+
+      const appByOppVol = new Map<string, { hasAffiliation: boolean; chapterId: string | null }>();
+      for (const a of apps ?? []) {
+        appByOppVol.set(`${a.opportunity_id}:${a.volunteer_id}`, extractChapterIdFromAffiliation(a.chapter_affiliation));
+      }
+
+      const matchedVolsByOpp = new Map<string, Set<string>>();
+      for (const oppId of orgWideOppIds) {
+        const vols = new Set<string>();
+        for (const [volId, chId] of latestLinkByVol.entries()) {
+          if (!chapterSet.has(chId)) continue;
+          const appInfo = appByOppVol.get(`${oppId}:${volId}`);
+          if (!appInfo?.hasAffiliation) vols.add(volId);
+        }
+        for (const a of apps ?? []) {
+          if (a.opportunity_id !== oppId) continue;
+          const appInfo = extractChapterIdFromAffiliation(a.chapter_affiliation);
+          if (appInfo.hasAffiliation && appInfo.chapterId && chapterSet.has(appInfo.chapterId)) {
+            vols.add(a.volunteer_id as string);
+          }
+        }
+        if (vols.size > 0) matchedVolsByOpp.set(oppId, vols);
+      }
+
+      for (const [oppId, vols] of matchedVolsByOpp.entries()) {
+        orParts.push(`and(opportunity_id.eq.${oppId},volunteer_id.in.(${[...vols].join(",")}))`);
+      }
+    }
+
+    if (orParts.length === 0) return { activity: [], total: 0 };
+    scopeOrExpr = orParts.join(",");
   }
 
   let participationIdFilter: string[] | null = null;
@@ -113,12 +185,13 @@ export async function listActivityHours(
   let query = supabase
     .from("activity_hours")
     .select(
-      "id, role, activity_date, hours_submitted, hours_verified, verification_status, note, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
+      "id, opportunity_id, role, activity_date, hours_submitted, hours_verified, verification_status, note, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
       { count: "exact" },
     )
     .eq("organization_id", input.organizationId);
   if (ids) query = query.in("id", ids);
   if (opportunityIdFilter) query = query.in("opportunity_id", opportunityIdFilter);
+  if (scopeOrExpr) query = query.or(scopeOrExpr);
   if (participationIdFilter) query = query.in("participation_id", participationIdFilter);
   if (input.verificationStatus === "pending") {
     query = query.in("verification_status", ["recorded", "pending"]);
@@ -175,6 +248,21 @@ export async function listActivityHours(
     }
   }
 
+  const resolvedChapterByHourId = await resolveActivityHoursChapterMap(
+    supabase,
+    input.organizationId,
+    (data ?? []).map((r) => {
+      const vol = one(r.volunteers) as { id?: string } | null;
+      const opp = one(r.opportunities) as { chapter_id?: string | null } | null;
+      return {
+        id: r.id as string,
+        opportunityId: r.opportunity_id as string,
+        opportunityChapterId: opp?.chapter_id ?? null,
+        volunteerId: vol?.id ?? null,
+      };
+    }),
+  );
+
   return {
     activity: (data ?? []).map((r) => {
       const vol = one(r.volunteers) as { id?: string; full_name?: string; volunteer_code?: string; email?: string; city?: string } | null;
@@ -188,7 +276,7 @@ export async function listActivityHours(
         volunteerCity: vol?.city ?? null,
         opportunityName: opp?.name ?? "",
         activityType: opp?.type ?? "",
-        chapterId: opp?.chapter_id ?? null,
+        chapterId: resolvedChapterByHourId.get(r.id as string) ?? opp?.chapter_id ?? null,
         opportunityCity: opp?.city ?? null,
         role: r.role as string | null,
         activityDate: r.activity_date as string,

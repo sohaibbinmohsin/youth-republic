@@ -1,6 +1,6 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
-import { opportunityChapterId } from "../_shared/opportunityChapter.ts";
+import { resolveActivityHoursChapterId } from "../_shared/opportunityChapter.ts";
 import { assertHoursApprovalGrant } from "../_shared/hoursApprovalGrant.ts";
 import type { EmailClient } from "../_shared/sendEmail.ts";
 import { escapeHtml } from "../_shared/escapeHtml.ts";
@@ -30,7 +30,11 @@ export async function verifyHours(
     .single();
   if (fetchError) throw fetchError;
 
-  const targetChapter = await opportunityChapterId(supabase, row.opportunity_id);
+  const targetChapter = await resolveActivityHoursChapterId(supabase, {
+    organizationId: row.organization_id,
+    opportunityId: row.opportunity_id,
+    volunteerId: row.volunteer_id,
+  });
   if (!staffHasPermission(staffClaims, row.organization_id, "youth-republic", "hours:update", targetChapter)) {
     throw new Error("forbidden");
   }

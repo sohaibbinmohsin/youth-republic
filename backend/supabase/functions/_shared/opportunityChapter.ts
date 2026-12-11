@@ -14,6 +14,123 @@ export async function opportunityChapterId(
   return (data?.chapter_id as string | null) ?? null;
 }
 
+export function extractChapterIdFromAffiliation(
+  affiliation: unknown,
+): { hasAffiliation: boolean; chapterId: string | null } {
+  if (!affiliation || typeof affiliation !== "object" || Array.isArray(affiliation)) {
+    return { hasAffiliation: false, chapterId: null };
+  }
+  const record = affiliation as { affiliated?: unknown; chapterId?: unknown };
+  if (typeof record.affiliated !== "boolean") {
+    return { hasAffiliation: false, chapterId: null };
+  }
+  if (record.affiliated && typeof record.chapterId === "string" && record.chapterId.trim()) {
+    return { hasAffiliation: true, chapterId: record.chapterId.trim() };
+  }
+  return { hasAffiliation: true, chapterId: null };
+}
+
+/**
+ * Effective chapter id for an activity_hours row:
+ * 1. opportunity.chapter_id when the drive is chapter-owned.
+ * 2. application.chapter_affiliation.chapterId when present on the application
+ *    (explicit `affiliated: false` or `"Other"` resolves to `null`, no fallback).
+ * 3. Latest volunteer_chapter_link.chapter_id for `(volunteer_id, organization_id)`.
+ */
+export async function resolveActivityHoursChapterId(
+  supabase: SupabaseClient,
+  input: {
+    organizationId: string;
+    opportunityId: string;
+    volunteerId: string;
+  },
+): Promise<string | null> {
+  const driveChapterId = await opportunityChapterId(supabase, input.opportunityId);
+  if (driveChapterId) return driveChapterId;
+
+  const { data: app } = await supabase
+    .from("applications")
+    .select("chapter_affiliation")
+    .eq("opportunity_id", input.opportunityId)
+    .eq("volunteer_id", input.volunteerId)
+    .maybeSingle();
+
+  const extracted = extractChapterIdFromAffiliation(app?.chapter_affiliation);
+  if (extracted.hasAffiliation) return extracted.chapterId;
+
+  const { data: link } = await supabase
+    .from("volunteer_chapter_link")
+    .select("chapter_id")
+    .eq("organization_id", input.organizationId)
+    .eq("volunteer_id", input.volunteerId)
+    .order("linked_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  return (link?.chapter_id as string | null) ?? null;
+}
+
+export async function resolveActivityHoursChapterMap(
+  supabase: SupabaseClient,
+  organizationId: string,
+  rows: Array<{
+    id: string;
+    opportunityId: string;
+    opportunityChapterId: string | null;
+    volunteerId: string | null;
+  }>,
+): Promise<Map<string, string | null>> {
+  const result = new Map<string, string | null>();
+  const orgWideRows = rows.filter((r) => !r.opportunityChapterId && r.volunteerId);
+  for (const r of rows) {
+    result.set(r.id, r.opportunityChapterId ?? null);
+  }
+  if (orgWideRows.length === 0) return result;
+
+  const oppIds = [...new Set(orgWideRows.map((r) => r.opportunityId))];
+  const volIds = [...new Set(orgWideRows.map((r) => r.volunteerId!))];
+
+  const [{ data: apps }, { data: links }] = await Promise.all([
+    supabase
+      .from("applications")
+      .select("volunteer_id, opportunity_id, chapter_affiliation")
+      .in("opportunity_id", oppIds)
+      .in("volunteer_id", volIds),
+    supabase
+      .from("volunteer_chapter_link")
+      .select("volunteer_id, chapter_id, linked_at")
+      .eq("organization_id", organizationId)
+      .in("volunteer_id", volIds)
+      .order("linked_at", { ascending: false }),
+  ]);
+
+  const appMap = new Map<string, { hasAffiliation: boolean; chapterId: string | null }>();
+  for (const a of apps ?? []) {
+    const key = `${a.volunteer_id}:${a.opportunity_id}`;
+    appMap.set(key, extractChapterIdFromAffiliation(a.chapter_affiliation));
+  }
+
+  const linkMap = new Map<string, string>();
+  for (const l of links ?? []) {
+    const volId = l.volunteer_id as string;
+    if (!linkMap.has(volId) && typeof l.chapter_id === "string") {
+      linkMap.set(volId, l.chapter_id);
+    }
+  }
+
+  for (const r of orgWideRows) {
+    const key = `${r.volunteerId}:${r.opportunityId}`;
+    const appInfo = appMap.get(key);
+    if (appInfo?.hasAffiliation) {
+      result.set(r.id, appInfo.chapterId);
+    } else {
+      result.set(r.id, linkMap.get(r.volunteerId!) ?? null);
+    }
+  }
+
+  return result;
+}
+
 /**
  * The chapter ids a caller's read scope is limited to for `readPermission`, or
  * `null` when unrestricted (platform owner, no scope entry, or an empty list).
