@@ -45,6 +45,7 @@ export interface OpportunityDetailRow {
   application_form?: FormDefinition | null;
   organizations?: OpportunityOrganization | null;
   chapter?: OpportunityChapter | null;
+  org_chapters?: { id: string; name: string }[];
 }
 
 export interface OpportunityPresenter {
@@ -358,6 +359,15 @@ export async function fetchOpportunityClient(id: string): Promise<OpportunityDet
         if (chapter) {
           row.chapter = chapter;
         }
+      }
+      if (row.organization_id) {
+        const { data: orgChapters } = await supabase
+          .from("chapters")
+          .select("id, name")
+          .eq("organization_id", row.organization_id)
+          .eq("status", "active")
+          .order("name", { ascending: true });
+        row.org_chapters = (orgChapters ?? []) as { id: string; name: string }[];
       }
       return row;
     }

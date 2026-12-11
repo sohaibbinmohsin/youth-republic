@@ -75,12 +75,19 @@ export function registerVolunteer(payload: RegisterVolunteerPayload, accessToken
   return callFunction<RegisterVolunteerResponse>("register-volunteer", payload, accessToken);
 }
 
+export interface ChapterAffiliationPayload {
+  affiliated: boolean;
+  chapterId?: string | null;
+  otherChapterName?: string | null;
+}
+
 export interface ApplyToOpportunityPayload {
   opportunityId: string;
   organizationId?: string;
   motivationStatement?: string;
   answers?: Record<string, unknown>;
   attachmentIds?: string[];
+  chapterAffiliation?: ChapterAffiliationPayload;
 }
 export interface ApplyToOpportunityResponse {
   applicationId: string;
