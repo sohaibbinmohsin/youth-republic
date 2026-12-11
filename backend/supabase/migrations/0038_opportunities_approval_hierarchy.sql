@@ -1,4 +1,4 @@
--- backend/supabase/migrations/0037_opportunities_approval_hierarchy.sql
+-- backend/supabase/migrations/0038_opportunities_approval_hierarchy.sql
 --
 -- Add drive approval hierarchy states ('pending_approval', 'rejected') and
 -- submission/review tracking columns to opportunities, and tighten public RLS
