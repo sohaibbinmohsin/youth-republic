@@ -5,6 +5,7 @@ export interface ModuleAccessEntry {
   module: string;
   permissions: string[];
   chapterScopes?: Record<string, string[]>;
+  canPublishDrivesDirectly?: boolean;
 }
 
 export interface StaffClaims {
@@ -79,6 +80,7 @@ export async function verifyStaffToken(authHeader: string | null): Promise<Staff
                 ]),
               )
               : undefined,
+          canPublishDrivesDirectly: Boolean(m.can_publish_drives_directly),
         }))
         : [],
     };
@@ -116,4 +118,16 @@ export function staffHasPermission(
   const scope = entry.chapterScopes?.[permission];
   if (!scope) return true; // key unrestricted
   return targetChapterId !== null && scope.includes(targetChapterId);
+}
+
+export function staffCanPublishDrivesDirectly(
+  claims: StaffClaims,
+  organizationId: string,
+): boolean {
+  if (claims.writesBlocked) return false;
+  if (claims.platformOwner) return true;
+  const entry = claims.moduleAccess.find(
+    (m) => m.organizationId === organizationId && m.module === "youth-republic",
+  );
+  return Boolean(entry?.canPublishDrivesDirectly);
 }

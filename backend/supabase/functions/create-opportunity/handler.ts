@@ -1,5 +1,9 @@
 import { SupabaseClient } from "@supabase/supabase-js";
-import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
+import {
+  staffCanPublishDrivesDirectly,
+  staffHasPermission,
+  type StaffClaims,
+} from "../_shared/verifyStaffToken.ts";
 import { validateFormDefinition } from "../_shared/forms.ts";
 
 export interface CreateOpportunityInput {
@@ -43,6 +47,9 @@ export async function createOpportunity(
     ? null
     : (city ? (venue ? `${city} · ${venue}` : city) : (input.location?.trim() ?? null));
 
+  const canPublishDirectly = staffCanPublishDrivesDirectly(staffClaims, input.organizationId);
+  const isDraft = input.statusOverride === "draft";
+
   const row: Record<string, unknown> = {
     organization_id: input.organizationId,
     name: input.name,
@@ -63,7 +70,18 @@ export async function createOpportunity(
     eligibility: input.eligibility ?? [],
     what_to_bring: input.whatToBring ?? [],
     capacity: input.capacity ?? null,
-    ...(input.statusOverride ? { status_override: input.statusOverride } : {}),
+    ...(isDraft
+      ? { status_override: "draft" }
+      : !canPublishDirectly
+      ? {
+        status_override: "pending_approval",
+        submitted_by_staff_id: staffClaims.staffId,
+        submitted_at: new Date().toISOString(),
+        rejection_reason: null,
+      }
+      : input.statusOverride
+      ? { status_override: input.statusOverride }
+      : {}),
   };
 
   if (input.coverImageUrl !== undefined) {

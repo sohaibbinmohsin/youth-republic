@@ -9,9 +9,10 @@ export async function handler(req: Request): Promise<Response> {
 
   try {
     const claims = await verifyStaffToken(req.headers.get("Authorization"));
+    const driveApprovalGrant = req.headers.get("x-drive-approval-grant");
     const supabase = getAdminClient();
     const input = await req.json();
-    const result = await updateOpportunity(supabase, claims, input);
+    const result = await updateOpportunity(supabase, claims, input, { driveApprovalGrant });
     return new Response(JSON.stringify(result), {
       status: 200,
       headers: { "Content-Type": "application/json", ...corsHeaders },

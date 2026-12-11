@@ -28,6 +28,17 @@ function splitTopLevel(expr: string): string[] {
 
 function matchesOrExpr(expr: string, row: Row): boolean {
   return splitTopLevel(expr).some((part) => {
+    const isNullMatch = part.match(/^([a-z_]+)\.is\.null$/);
+    if (isNullMatch) {
+      return (row[isNullMatch[1]] ?? null) === null;
+    }
+    const notInMatch = part.match(/^([a-z_]+)\.not\.in\.\((.*)\)$/);
+    if (notInMatch) {
+      const cell = row[notInMatch[1]];
+      if (cell === null || cell === undefined) return false;
+      const vals = notInMatch[2] === "" ? [] : notInMatch[2].split(",");
+      return !vals.includes(String(cell));
+    }
     const inMatch = part.match(/^([a-z_]+)\.in\.\((.*)\)$/);
     if (inMatch) {
       const cell = row[inMatch[1]];
@@ -436,4 +447,25 @@ Deno.test("staff listOpportunities: an unrestricted reader still sees org-wide d
   });
   const result = await listOpportunities(db, claims("org-1"), { organizationId: "org-1" });
   assertEquals(result.opportunities.map((o) => o.id).sort(), ["o-lums", "o-org"]);
+});
+
+Deno.test("listOpportunitiesPublic excludes non-public statuses before range() so total and pagination are accurate", async () => {
+  const db = makeDb({
+    organizations: [{ id: "org-1", name: "Org One", slug: "org-one" }],
+    opportunities: [
+      { id: "o-draft", organization_id: "org-1", name: "Draft", type: "community", status_override: "draft", deactivated_at: null, created_at: "2026-01-05" },
+      { id: "o-pending", organization_id: "org-1", name: "Pending", type: "community", status_override: "pending_approval", deactivated_at: null, created_at: "2026-01-04" },
+      { id: "o-rejected", organization_id: "org-1", name: "Rejected", type: "community", status_override: "rejected", deactivated_at: null, created_at: "2026-01-03" },
+      { id: "o-pub-1", organization_id: "org-1", name: "Public 1", type: "community", status_override: null, deactivated_at: null, created_at: "2026-01-02" },
+      { id: "o-pub-2", organization_id: "org-1", name: "Public 2", type: "community", status_override: "open", deactivated_at: null, created_at: "2026-01-01" },
+    ],
+    participation: [],
+  });
+  const page1 = await listOpportunitiesPublic(db, { organizationId: "org-1", limit: 1, offset: 0 });
+  assertEquals(page1.total, 2);
+  assertEquals(page1.opportunities.map((o) => o.id), ["o-pub-1"]);
+
+  const page2 = await listOpportunitiesPublic(db, { organizationId: "org-1", limit: 1, offset: 1 });
+  assertEquals(page2.total, 2);
+  assertEquals(page2.opportunities.map((o) => o.id), ["o-pub-2"]);
 });

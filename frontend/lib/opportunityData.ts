@@ -1,6 +1,7 @@
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import type { FormDefinition } from "./forms";
 import { isDisplayableLogo } from "./orgLogo";
+import { isPubliclyShareableOpportunity } from "./publicOpportunity";
 
 export interface OpportunityOrganization {
   id: string;
@@ -339,11 +340,13 @@ export async function fetchOpportunityClient(id: string): Promise<OpportunityDet
         "id, name, type, description, about, duties, eligibility, what_to_bring, location, city, venue, is_online, application_open_at, application_deadline, activity_start_at, activity_end_at, capacity, status_override, deactivated_at, organization_id, chapter_id, application_form, organizations(id, name, about, logo_url, brand_color)"
       )
       .eq("id", id)
+      .is("deactivated_at", null)
+      .or("status_override.is.null,status_override.not.in.(draft,pending_approval,rejected)")
       .single();
 
     if (data && !error) {
-      // Drafts are admin-only — invisible to volunteers even by direct link.
-      if ((data as { status_override?: string | null }).status_override === "draft") {
+      // Draft, pending_approval, rejected, and deactivated drives are admin-only — invisible to volunteers even by direct link.
+      if (!isPubliclyShareableOpportunity(data as { status_override?: string | null; deactivated_at?: string | null })) {
         return null;
       }
       const row = data as unknown as OpportunityDetailRow;
