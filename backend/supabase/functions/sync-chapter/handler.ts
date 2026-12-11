@@ -16,13 +16,31 @@ export async function syncChapter(
   claims: StaffClaims,
   input: SyncChapterInput,
 ): Promise<{ chapterId: string }> {
-  if (!input?.chapterId || !input?.organizationId || !input?.name?.trim()) {
+  if (
+    typeof input?.chapterId !== "string" ||
+    !input.chapterId.trim() ||
+    typeof input?.organizationId !== "string" ||
+    !input.organizationId.trim() ||
+    typeof input?.name !== "string" ||
+    !input.name.trim()
+  ) {
     throw new Error("invalid_input");
   }
 
+  if (
+    input.status !== undefined &&
+    input.status !== "active" &&
+    input.status !== "inactive"
+  ) {
+    throw new Error("invalid_status");
+  }
+
+  const chapterId = input.chapterId.trim();
+  const organizationId = input.organizationId.trim();
+
   const allowed =
     claims.platformOwner ||
-    staffHasPermission(claims, input.organizationId, "youth-republic", "chapters:write", input.chapterId);
+    staffHasPermission(claims, organizationId, "youth-republic", "chapters:write", chapterId);
 
   if (!allowed) {
     throw new Error("forbidden");
@@ -31,19 +49,22 @@ export async function syncChapter(
   const { data: existing } = await supabase
     .from("chapters")
     .select("logo_url, about, city, status")
-    .eq("id", input.chapterId)
+    .eq("id", chapterId)
     .maybeSingle();
 
-  const { error } = await supabase.from("chapters").upsert({
-    id: input.chapterId,
-    organization_id: input.organizationId,
-    name: input.name.trim(),
-    city: input.city !== undefined ? (input.city?.trim() || null) : (existing?.city ?? null),
-    status: input.status ?? existing?.status ?? "active",
-    logo_url: input.logoUrl !== undefined ? (input.logoUrl?.trim() || null) : (existing?.logo_url ?? null),
-    about: input.about !== undefined ? (input.about?.trim() || null) : (existing?.about ?? null),
-  });
+  const { error } = await supabase.from("chapters").upsert(
+    {
+      id: chapterId,
+      organization_id: organizationId,
+      name: input.name.trim(),
+      city: input.city !== undefined ? (input.city?.trim() || null) : (existing?.city ?? null),
+      status: input.status ?? existing?.status ?? "active",
+      logo_url: input.logoUrl !== undefined ? (input.logoUrl?.trim() || null) : (existing?.logo_url ?? null),
+      about: input.about !== undefined ? (input.about?.trim() || null) : (existing?.about ?? null),
+    },
+    { onConflict: "id" },
+  );
 
   if (error) throw new Error(error.message);
-  return { chapterId: input.chapterId };
+  return { chapterId };
 }

@@ -1,9 +1,12 @@
 import { assertEquals, assertRejects } from "https://deno.land/std@0.224.0/assert/mod.ts";
 import { getOpportunityDetail } from "./handler.ts";
 
-function sbWith(row: Record<string, unknown> | null) {
+function sbWith(
+  row: Record<string, unknown> | null,
+  chapters: Array<{ id: string; name: string; city: string | null }> = [],
+) {
   return {
-    from(_table: string) {
+    from(table: string) {
       return {
         select() {
           return this;
@@ -11,10 +14,16 @@ function sbWith(row: Record<string, unknown> | null) {
         eq() {
           return this;
         },
+        order() {
+          return Promise.resolve({ data: chapters, error: null });
+        },
         async single() {
-          return row
-            ? { data: row, error: null }
-            : { data: null, error: { message: "no rows" } };
+          if (table === "opportunities") {
+            return row
+              ? { data: row, error: null }
+              : { data: null, error: { message: "no rows" } };
+          }
+          return { data: null, error: null };
         },
       };
     },
@@ -113,6 +122,15 @@ Deno.test("getOpportunityDetail returns coverImageUrl when set", async () => {
 Deno.test("getOpportunityDetail returns null coverImageUrl when not set", async () => {
   const result = await getOpportunityDetail(sbWith(seededRow), { opportunityId: "opp-1" });
   assertEquals(result.coverImageUrl, null);
+});
+
+Deno.test("getOpportunityDetail returns orgChapters for the opportunity organization", async () => {
+  const chapters = [
+    { id: "ch-1", name: "Islamabad Chapter", city: "Islamabad" },
+    { id: "ch-2", name: "Lahore Chapter", city: "Lahore" },
+  ];
+  const result = await getOpportunityDetail(sbWith(seededRow, chapters), { opportunityId: "opp-1" });
+  assertEquals(result.orgChapters, chapters);
 });
 
 
