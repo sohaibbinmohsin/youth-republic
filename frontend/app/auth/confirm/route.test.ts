@@ -51,4 +51,28 @@ describe("GET /auth/confirm", () => {
       "https://youthrepublic.themohsinproject.org/login?confirmed=1&redirectTo=%2Fapply%2Fopp-1",
     );
   });
+
+  it("exchanges OAuth code and redirects to next", async () => {
+    exchangeCodeForSessionMock.mockResolvedValue({ error: null });
+    const req = new NextRequest(
+      "https://youthrepublic.themohsinproject.org/auth/confirm?flow=oauth&next=%2Fapply%2Fopp-1&code=oauth-code-123",
+    );
+
+    const res = await GET(req);
+    expect(exchangeCodeForSessionMock).toHaveBeenCalledWith("oauth-code-123");
+    expect(res.headers.get("location")).toBe("https://youthrepublic.themohsinproject.org/apply/opp-1");
+  });
+
+  it("redirects cancelled OAuth callback to /login?error=oauth with redirectTo preserved", async () => {
+    const req = new NextRequest(
+      "https://youthrepublic.themohsinproject.org/auth/confirm?flow=oauth&next=%2Fapply%2Fopp-1&error=access_denied",
+    );
+
+    const res = await GET(req);
+    expect(exchangeCodeForSessionMock).not.toHaveBeenCalled();
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(res.headers.get("location")).toBe(
+      "https://youthrepublic.themohsinproject.org/login?error=oauth&redirectTo=%2Fapply%2Fopp-1",
+    );
+  });
 });

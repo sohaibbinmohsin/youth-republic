@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { RegisterForm } from "@/components/RegisterForm";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { getEffectiveReturnUrl, clearReturnUrl } from "@/lib/returnUrl";
 import { validatePassword } from "@/lib/passwordUtils";
 import { isDisallowedAuthRedirect, signupEmailRedirectUrl } from "@/lib/authRedirect";
@@ -287,12 +288,21 @@ function RegisterContent() {
             </form>
           ) : !awaitingEmail && !showPortfolio ? (
             /* Account */
-            <form className="form-narrow" onSubmit={handleSignUp} noValidate>
+            <>
               {signupError && (
                 <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
                   {signupError}
                 </div>
               )}
+
+              <div className="auth-oauth">
+                <GoogleSignInButton nextPath={confirmNext} onError={setSignupError} disabled={loading} />
+                <div className="auth-divider" aria-hidden="true">
+                  <span>or</span>
+                </div>
+              </div>
+
+              <form className="form-narrow" onSubmit={handleSignUp} noValidate>
 
               <div className={`field ${fieldErrors.fullName ? "has-error" : ""}`}>
                 <label htmlFor="reg1-name">Full name</label>
@@ -445,6 +455,7 @@ function RegisterContent() {
                 Already have an account? <Link href={loginHref}>Sign in</Link>
               </p>
             </form>
+            </>
           ) : awaitingEmail ? (
             <div className="form-narrow">
               <div className="confirm-note" role="status">

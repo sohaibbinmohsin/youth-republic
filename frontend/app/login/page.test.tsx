@@ -17,15 +17,18 @@ vi.mock("next/navigation", () => ({
 
 describe("LoginPage", () => {
   const signInWithPassword = vi.fn();
+  const signInWithOAuth = vi.fn();
 
   beforeEach(() => {
     pushMock.mockReset();
     refreshMock.mockReset();
     mockSearchParams = new URLSearchParams();
     signInWithPassword.mockReset();
+    signInWithOAuth.mockReset();
+    signInWithOAuth.mockResolvedValue({ data: { provider: "google", url: "https://accounts.google.com" }, error: null });
     clearReturnUrl();
     vi.mocked(getBrowserSupabaseClient).mockReturnValue({
-      auth: { signInWithPassword },
+      auth: { signInWithPassword, signInWithOAuth },
     } as never);
   });
 
@@ -108,5 +111,28 @@ describe("LoginPage", () => {
     mockSearchParams = new URLSearchParams("confirmed=1&redirectTo=%2Fapply%2Fopp-1");
     render(<LoginPage />);
     expect(screen.getByRole("status")).toHaveTextContent(/email is confirmed/i);
+  });
+
+  it("shows an error banner when error=oauth is in the query", () => {
+    mockSearchParams = new URLSearchParams("error=oauth");
+    render(<LoginPage />);
+    expect(screen.getByRole("alert")).toHaveTextContent(/google sign-in could not be completed/i);
+  });
+
+  it("starts Google OAuth with the effective return URL", async () => {
+    mockSearchParams = new URLSearchParams("redirectTo=%2Fapply%2Fopp-1");
+    const user = userEvent.setup();
+    render(<LoginPage />);
+
+    await user.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+    await waitFor(() => {
+      expect(signInWithOAuth).toHaveBeenCalledWith({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/confirm?flow=oauth&next=%2Fapply%2Fopp-1`,
+        },
+      });
+    });
   });
 });

@@ -41,6 +41,9 @@ export async function GET(request: NextRequest) {
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type");
   const code = url.searchParams.get("code");
+  const flow = url.searchParams.get("flow");
+  const oauthError = url.searchParams.get("error");
+  const isOauth = flow === "oauth";
   const next = extractAuthConfirmNext(url.searchParams);
 
   const pendingCookies: { name: string; value: string; options?: Parameters<NextResponse["cookies"]["set"]>[2] }[] =
@@ -67,14 +70,14 @@ export async function GET(request: NextRequest) {
     type === "invite" ||
     type === "email_change" ||
     (expired && expiredAuthKind(url.searchParams, url.pathname) === "confirm");
-  const recovery = !confirmFailure && (isRecoveryNext(type, next) || expired);
+  const recovery = !confirmFailure && !isOauth && (isRecoveryNext(type, next) || expired);
 
   let verified = false;
   try {
-    if (!expired && tokenHash && isEmailOtpType(type)) {
+    if (!expired && !oauthError && tokenHash && isEmailOtpType(type)) {
       const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash });
       verified = !error;
-    } else if (!expired && code) {
+    } else if (!expired && !oauthError && code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       verified = !error;
     }
@@ -82,7 +85,7 @@ export async function GET(request: NextRequest) {
     verified = false;
   }
 
-  if (expired || (!verified && (recovery || confirmFailure))) {
+  if (expired || (!verified && (recovery || confirmFailure || isOauth))) {
     await supabase.auth.signOut({ scope: "local" });
   } else if (!verified) {
     pendingCookies.length = 0;
@@ -90,7 +93,7 @@ export async function GET(request: NextRequest) {
 
   const location = expired
     ? expiredAuthRedirect(url.pathname, url.search) ?? expiredAuthDestination(url.search, url.pathname)
-    : authConfirmRedirectTarget({ type, next, verified, hasCode: Boolean(code) });
+    : authConfirmRedirectTarget({ type, next, verified, hasCode: Boolean(code), isOauth });
   const response = NextResponse.redirect(new URL(location, request.url));
   pendingCookies.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, options);

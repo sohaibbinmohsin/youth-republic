@@ -20,6 +20,7 @@ describe("RegisterPage", () => {
   const getSession = vi.fn();
   const resend = vi.fn();
   const signInWithPassword = vi.fn();
+  const signInWithOAuth = vi.fn();
 
   beforeEach(() => {
     pushMock.mockReset();
@@ -29,12 +30,14 @@ describe("RegisterPage", () => {
     getSession.mockReset();
     resend.mockReset();
     signInWithPassword.mockReset();
+    signInWithOAuth.mockReset();
     getSession.mockResolvedValue({ data: { session: null } });
     resend.mockResolvedValue({ data: {}, error: null });
     signInWithPassword.mockResolvedValue({ data: { session: null }, error: { message: "Email not confirmed" } });
+    signInWithOAuth.mockResolvedValue({ data: { provider: "google", url: "https://accounts.google.com" }, error: null });
     clearReturnUrl();
     vi.mocked(getBrowserSupabaseClient).mockReturnValue({
-      auth: { signUp, getSession, resend, signInWithPassword },
+      auth: { signUp, getSession, resend, signInWithPassword, signInWithOAuth },
     } as never);
   });
 
@@ -336,5 +339,22 @@ describe("RegisterPage", () => {
     await user.click(skipButton);
 
     expect(pushMock).toHaveBeenCalledWith("/opportunities/ffd9cb51-8b8d-4914-9906-4a9dc124c59e");
+  });
+
+  it("starts Google OAuth on Step 1 with the confirmation next path", async () => {
+    mockSearchParams = new URLSearchParams("redirectTo=%2Fapply%2Fopp-1");
+    const user = userEvent.setup();
+    render(<RegisterPage />);
+
+    await user.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+    await waitFor(() => {
+      expect(signInWithOAuth).toHaveBeenCalledWith({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/confirm?flow=oauth&next=%2Fapply%2Fopp-1`,
+        },
+      });
+    });
   });
 });
