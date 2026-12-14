@@ -6,6 +6,13 @@ import {
   resolveActivityHoursChapterMap,
 } from "../_shared/opportunityChapter.ts";
 
+import {
+  extractVolunteerProfileFields,
+  resolveVolunteerChapterMap,
+  VOLUNTEER_PROFILE_EMBED_COLUMNS,
+  type VolunteerProfileFields,
+} from "../_shared/volunteerProfile.ts";
+
 function one<T>(value: T | T[] | null | undefined): T | null {
   if (Array.isArray(value)) return value[0] ?? null;
   return value ?? null;
@@ -23,7 +30,7 @@ export interface ListActivityHoursInput {
   offset?: number;
 }
 
-export interface ActivityListRow {
+export interface ActivityListRow extends VolunteerProfileFields {
   id: string;
   volunteerCode?: string | null;
   volunteerName: string;
@@ -39,7 +46,12 @@ export interface ActivityListRow {
   photoAttachmentIds?: string[];
   volunteerId?: string | null;
   volunteerEmail?: string | null;
+  volunteerPhone?: string | null;
   volunteerCity?: string | null;
+  volunteerProvince?: string | null;
+  volunteerInstitution?: string | null;
+  volunteerInstitutionBranch?: string | null;
+  volunteerStatus?: string | null;
   chapterId?: string | null;
   opportunityCity?: string | null;
 }
@@ -185,7 +197,7 @@ export async function listActivityHours(
   let query = supabase
     .from("activity_hours")
     .select(
-      "id, opportunity_id, role, activity_date, hours_submitted, hours_verified, verification_status, note, admin_notes, volunteers(id, full_name, volunteer_code, email, city), opportunities(name, type, chapter_id, city)",
+      `id, opportunity_id, role, activity_date, hours_submitted, hours_verified, verification_status, note, admin_notes, volunteers(id, full_name, volunteer_code, email, phone, status, ${VOLUNTEER_PROFILE_EMBED_COLUMNS}), opportunities(name, type, chapter_id, city)`,
       { count: "exact" },
     )
     .eq("organization_id", input.organizationId);
@@ -263,17 +275,29 @@ export async function listActivityHours(
     }),
   );
 
+  const volIdsForChapter = (data ?? [])
+    .map((r) => (one(r.volunteers) as { id?: string } | null)?.id)
+    .filter((id): id is string => Boolean(id));
+  const chapterMap = await resolveVolunteerChapterMap(supabase, volIdsForChapter, input.organizationId);
+
   return {
     activity: (data ?? []).map((r) => {
-      const vol = one(r.volunteers) as { id?: string; full_name?: string; volunteer_code?: string; email?: string; city?: string } | null;
+      const vol = one(r.volunteers) as Record<string, unknown> | null;
       const opp = one(r.opportunities) as { name?: string; type?: string; chapter_id?: string | null; city?: string | null } | null;
+      const volId = (vol?.id as string | undefined) ?? null;
       return {
         id: r.id as string,
-        volunteerCode: vol?.volunteer_code ?? null,
-        volunteerName: vol?.full_name ?? "",
-        volunteerId: vol?.id ?? null,
-        volunteerEmail: vol?.email ?? null,
-        volunteerCity: vol?.city ?? null,
+        volunteerCode: (vol?.volunteer_code as string | null | undefined) ?? null,
+        volunteerName: (vol?.full_name as string | undefined) ?? "",
+        volunteerId: volId,
+        volunteerEmail: (vol?.email as string | null | undefined) ?? null,
+        volunteerPhone: (vol?.phone as string | null | undefined) ?? null,
+        volunteerCity: (vol?.city as string | null | undefined) ?? null,
+        volunteerProvince: (vol?.province as string | null | undefined) ?? null,
+        volunteerInstitution: (vol?.institution as string | null | undefined) ?? null,
+        volunteerInstitutionBranch: (vol?.institution_branch as string | null | undefined) ?? null,
+        volunteerStatus: (vol?.status as string | null | undefined) ?? null,
+        ...extractVolunteerProfileFields(vol, volId ? chapterMap.get(volId) ?? null : null),
         opportunityName: opp?.name ?? "",
         activityType: opp?.type ?? "",
         chapterId: resolvedChapterByHourId.get(r.id as string) ?? opp?.chapter_id ?? null,

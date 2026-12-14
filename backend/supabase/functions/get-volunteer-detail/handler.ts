@@ -1,12 +1,17 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
+import {
+  extractVolunteerProfileFields,
+  resolveVolunteerChapterMap,
+  type VolunteerProfileFields,
+} from "../_shared/volunteerProfile.ts";
 
 export interface GetVolunteerDetailInput {
   organizationId: string;
   volunteerId: string;
 }
 
-export interface VolunteerDetail {
+export interface VolunteerDetail extends VolunteerProfileFields {
   id: string;
   volunteerCode: string;
   fullName: string;
@@ -52,10 +57,14 @@ export async function getVolunteerDetail(
 
   const { data: volunteer, error: volunteerError } = await supabase
     .from("volunteers")
-    .select("id, volunteer_code, full_name, email, phone, city, province, institution, institution_branch, status")
+    .select(
+      "id, volunteer_code, full_name, email, phone, city, province, institution, institution_branch, degree_program, dob, gender, id_doc_type, id_doc_number, emergency_contact, guardian_name, guardian_contact, profile_picture_url, status",
+    )
     .eq("id", input.volunteerId)
     .single();
   if (volunteerError) throw volunteerError;
+
+  const chapterMap = await resolveVolunteerChapterMap(supabase, [input.volunteerId], input.organizationId);
 
   const { data: applicationRows, error: applicationsError } = await supabase
     .from("applications")
@@ -107,6 +116,10 @@ export async function getVolunteerDetail(
     institution: volunteer!.institution as string,
     institutionBranch: (volunteer!.institution_branch ?? null) as string | null,
     status: volunteer!.status as string,
+    ...extractVolunteerProfileFields(
+      volunteer as unknown as Record<string, unknown>,
+      chapterMap.get(input.volunteerId) ?? null,
+    ),
     applications: (applicationRows ?? []).map((r) => ({
       id: r.id as string,
       status: r.status as string,
