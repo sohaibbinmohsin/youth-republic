@@ -28,7 +28,11 @@ import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import { SUPPORT_MAILTO } from "@/components/UnverifiedProfileNoticeCard";
-import { formatInstantPkt } from "@/lib/opportunityStatus";
+import {
+  canAcceptApplications,
+  computeOpportunityStatus,
+  formatInstantPkt,
+} from "@/lib/opportunityStatus";
 import { isEmailVerified } from "@/lib/emailVerification";
 import PortfolioLoading from "./loading";
 
@@ -79,6 +83,23 @@ interface ApplicationItem {
   type: string;
   location: string | null;
   isOnline?: boolean;
+  canResume?: boolean;
+}
+
+function isOpportunityAcceptingApplications(opp: any): boolean {
+  const status = computeOpportunityStatus({
+    statusOverride: opp?.status_override ?? null,
+    applicationOpenAt: opp?.application_open_at ?? null,
+    applicationDeadline: opp?.application_deadline ?? null,
+    activityStartAt: opp?.activity_start_at ?? null,
+    activityEndAt: opp?.activity_end_at ?? null,
+    deactivatedAt: opp?.deactivated_at ?? null,
+  });
+  return canAcceptApplications({
+    status,
+    applicationOpenAt: opp?.application_open_at ?? null,
+    applicationDeadline: opp?.application_deadline ?? null,
+  });
 }
 
 interface ActivitySession {
@@ -375,7 +396,7 @@ export default function PortfolioPage() {
       try {
         const { data: appRows } = await supabase
           .from("applications")
-          .select("id, status, opportunity_id, applied_at, opportunities(id, name, type, location, is_online), organizations(name, brand_color, logo_url)")
+          .select("id, status, opportunity_id, applied_at, opportunities(id, name, type, location, is_online, status_override, application_open_at, application_deadline, activity_start_at, activity_end_at, deactivated_at), organizations(name, brand_color, logo_url)")
           .order("applied_at", { ascending: false });
 
         const dbApps: ApplicationItem[] = (appRows ?? [])
@@ -407,6 +428,7 @@ export default function PortfolioPage() {
               type: opp.type ?? "community",
               location: opp.location ?? "Pakistan",
               isOnline: Boolean(opp.is_online),
+              canResume: isOpportunityAcceptingApplications(opp),
             };
           })
           .filter((a): a is ApplicationItem => a !== null);
@@ -431,7 +453,7 @@ export default function PortfolioPage() {
               if (!seedOpp) {
                 const { data: liveOpp } = await supabase
                   .from("opportunities")
-                  .select("id, name, type, location, is_online, organizations(name, brand_color, logo_url)")
+                  .select("id, name, type, location, is_online, status_override, application_open_at, application_deadline, activity_start_at, activity_end_at, deactivated_at, organizations(name, brand_color, logo_url)")
                   .eq("id", oppId)
                   .maybeSingle();
                 if (!liveOpp) {
@@ -459,6 +481,7 @@ export default function PortfolioPage() {
                 type: seedOpp?.type ?? "community",
                 location: seedOpp?.location ?? "Pakistan",
                 isOnline: Boolean(seedOpp?.is_online),
+                canResume: isOpportunityAcceptingApplications(seedOpp),
               });
             }
             for (const k of staleKeys) localStorage.removeItem(k);
@@ -1266,12 +1289,16 @@ export default function PortfolioPage() {
                     <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                       <span className={`pill ${statusPillClass}`}>{displayStatus}</span>
                       {app.status === "draft" && app.opportunityId && (
-                        <Link
-                          href={`/apply/${app.opportunityId}`}
-                          className="btn btn--primary btn--sm"
-                        >
-                          Resume
-                        </Link>
+                        app.canResume !== false ? (
+                          <Link
+                            href={`/apply/${app.opportunityId}`}
+                            className="btn btn--primary btn--sm"
+                          >
+                            Resume
+                          </Link>
+                        ) : (
+                          <span className="pill pill--neg">Applications closed</span>
+                        )
                       )}
                     </div>
                   </div>
