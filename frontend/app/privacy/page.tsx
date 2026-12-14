@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           Privacy Policy
         </h1>
         <p className="mt-2 text-sm text-[#6B6B66]">
-          Last updated: December 4, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
+          Last updated: December 14, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
         </p>
       </div>
 
@@ -45,6 +45,12 @@ export default function PrivacyPage() {
             <li>
               <strong>Account &amp; Demographics:</strong> Full legal name, email address, mobile number, date of birth, gender, city, province,
               and country.
+            </li>
+            <li>
+              <strong>Google Sign-In Data (Optional):</strong> If you choose to register or sign in with Google, we receive only your basic
+              Google profile information (name, email address, and profile picture URL) via standard OpenID Connect scopes (
+              <code>openid</code>, <code>email</code>, <code>profile</code>). We do not request access to your Gmail, Drive, Contacts, or any
+              other Google services.
             </li>
             <li>
               <strong>Academic &amp; Profile Details:</strong> Educational institution, degree program, graduation year, skills, interest areas,
@@ -90,25 +96,31 @@ export default function PrivacyPage() {
 
         <section>
           <h2 className="font-['Oswald'] text-lg font-bold uppercase tracking-wider text-[#24262D] mb-2">
-            4. How We Use Your Information
+            4. How We Use &amp; Share Your Information
           </h2>
-          <p>We process your personal information strictly to:</p>
+          <p>We process your personal information (including information received from Google Sign-In) strictly to:</p>
           <ul className="list-disc pl-5 space-y-1.5 mt-2">
-            <li>Issue and maintain your unique, lifelong Volunteer ID.</li>
+            <li>Authenticate your account, issue, and maintain your unique, lifelong Volunteer ID.</li>
             <li>Facilitate direct applications to accredited volunteer opportunities across partner organizations.</li>
             <li>Verify authentic legal identity and ensure compliance with child safeguarding standards for minors.</li>
             <li>Accredit and generate tamper-evident records of your community service hours and digital certificates.</li>
           </ul>
+          <p className="mt-2">
+            We <strong>never sell, rent, or share</strong> your personal data or Google user data with third parties for advertising, marketing,
+            or data brokering. Authentication and database hosting are provided via Supabase solely to operate the Platform, and partner
+            organizations only receive your application and volunteer profile details when you choose to apply to their opportunities.
+          </p>
         </section>
 
         <section>
           <h2 className="font-['Oswald'] text-lg font-bold uppercase tracking-wider text-[#24262D] mb-2">
-            5. Data Retention &amp; User Rights
+            5. Data Retention, Revocation &amp; User Rights
           </h2>
           <p>
-            You retain ownership of your personal data. You can request the review or deletion of your profile data at any time by contacting our
-            Data Protection Officer. Verified institutional service records are retained in tamper-evident form to preserve the lifelong validity of
-            your accredited certificates.
+            You retain ownership of your personal data. You can request access to, correction of, or deletion of your account and profile data at
+            any time by contacting our Data Protection Officer. If you sign in with Google, you may also revoke Youth Republic&rsquo;s access at
+            any time from your Google Account security settings. Verified institutional service records are retained in tamper-evident form to
+            preserve the lifelong validity of your accredited certificates.
           </p>
         </section>
 
