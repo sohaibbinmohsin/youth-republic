@@ -50,11 +50,17 @@ export function authConfirmRedirectTarget(input: {
   next: string | null;
   verified: boolean;
   hasCode?: boolean;
+  isOauth?: boolean;
 }): string {
   const recovery = isRecoveryNext(input.type, input.next);
   if (!input.verified) {
     if (recovery) return "/reset-password?error=invalid";
     const safeNext = safeInternalPath(input.next, "/portfolio");
+    if (input.isOauth) {
+      return safeNext === "/portfolio"
+        ? "/login?error=oauth"
+        : `/login?error=oauth&redirectTo=${encodeURIComponent(safeNext)}`;
+    }
     if (input.hasCode) {
       return safeNext === "/portfolio"
         ? "/login?confirmed=1"
@@ -82,6 +88,11 @@ export function authConfirmRedirectTarget(input: {
 export function signupEmailRedirectUrl(origin: string, nextPath: string): string {
   const next = safeInternalPath(nextPath, "/portfolio");
   return `${origin.replace(/\/+$/, "")}/auth/confirm?next=${encodeURIComponent(next)}`;
+}
+
+export function oauthRedirectUrl(origin: string, nextPath: string): string {
+  const next = safeInternalPath(nextPath, "/portfolio");
+  return `${origin.replace(/\/+$/, "")}/auth/confirm?flow=oauth&next=${encodeURIComponent(next)}`;
 }
 
 export function recoveryEmailRedirectUrl(origin: string): string {

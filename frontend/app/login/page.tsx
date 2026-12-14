@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { getEffectiveReturnUrl, clearReturnUrl } from "@/lib/returnUrl";
+import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 
 function LoginForm() {
   const router = useRouter();
@@ -18,6 +19,7 @@ function LoginForm() {
 
   const redirectToParam = searchParams.get("redirectTo");
   const emailConfirmed = searchParams.get("confirmed") === "1";
+  const oauthFailed = searchParams.get("error") === "oauth";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -83,17 +85,28 @@ function LoginForm() {
           <h1 className="display">Sign in</h1>
           <p>One volunteer record across every organization on Youth Republic.</p>
 
-          {emailConfirmed && !error && (
+          {emailConfirmed && !error && !oauthFailed && (
             <div className="notice" style={{ background: "var(--st-pos-bg)", color: "var(--st-pos-fg)" }} role="status">
               Your email is confirmed. Sign in to continue.
             </div>
           )}
 
-          {error && (
+          {(error || oauthFailed) && (
             <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">
-              {error}
+              {error ?? "Google sign-in could not be completed. Please try again."}
             </div>
           )}
+
+          <div className="auth-oauth">
+            <GoogleSignInButton
+              nextPath={() => getEffectiveReturnUrl(redirectToParam)}
+              onError={setError}
+              disabled={loading}
+            />
+            <div className="auth-divider" aria-hidden="true">
+              <span>or</span>
+            </div>
+          </div>
 
           <form className="form-narrow" onSubmit={handleSubmit} noValidate>
             <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>

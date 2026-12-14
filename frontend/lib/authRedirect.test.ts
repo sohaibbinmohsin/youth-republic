@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   authConfirmRedirectTarget,
   isDisallowedAuthRedirect,
+  oauthRedirectUrl,
   recoveryEmailRedirectUrl,
   safeInternalPath,
   signupEmailRedirectUrl,
@@ -65,12 +66,27 @@ describe("authConfirmRedirectTarget", () => {
       authConfirmRedirectTarget({ type: null, next: "/portfolio", verified: false, hasCode: true }),
     ).toBe("/login?confirmed=1");
   });
+
+  it("sends a failed OAuth attempt to login with error=oauth and preserves next", () => {
+    expect(
+      authConfirmRedirectTarget({ type: null, next: "/apply/opp-1", verified: false, hasCode: false, isOauth: true }),
+    ).toBe("/login?error=oauth&redirectTo=%2Fapply%2Fopp-1");
+    expect(
+      authConfirmRedirectTarget({ type: null, next: "/portfolio", verified: false, hasCode: true, isOauth: true }),
+    ).toBe("/login?error=oauth");
+  });
 });
 
 describe("auth email redirect urls", () => {
   it("builds the signup confirm url from the return path", () => {
     expect(signupEmailRedirectUrl("https://youthrepublic.themohsinproject.org/", "/apply/opp-1")).toBe(
       "https://youthrepublic.themohsinproject.org/auth/confirm?next=%2Fapply%2Fopp-1",
+    );
+  });
+
+  it("builds the oauth confirm url from the return path", () => {
+    expect(oauthRedirectUrl("https://youthrepublic.themohsinproject.org/", "/apply/opp-1")).toBe(
+      "https://youthrepublic.themohsinproject.org/auth/confirm?flow=oauth&next=%2Fapply%2Fopp-1",
     );
   });
 

@@ -17,7 +17,7 @@ export default function TermsPage() {
           Terms of Service
         </h1>
         <p className="mt-2 text-sm text-[#6B6B66]">
-          Last updated: December 4, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
+          Last updated: December 14, 2026. The Mohsin Project Global (SMC) Pvt. Ltd (Corporate UID: 0352616).
         </p>
       </div>
 
@@ -61,11 +61,14 @@ export default function TermsPage() {
 
         <section>
           <h2 className="font-['Oswald'] text-lg font-bold uppercase tracking-wider text-[#24262D] mb-2">
-            3. Volunteer Accounts &amp; National Verified ID
+            3. Volunteer Accounts, Google Sign-In &amp; National Verified ID
           </h2>
           <p>
             Registered volunteers are issued a single, non-transferable digital identity (&ldquo;Volunteer ID&rdquo;) recognized
-            across all accredited partner non-profit organizations. Volunteers agree to:
+            across all accredited partner non-profit organizations. You may register and sign in using an email and password or
+            through <strong>Sign in with Google</strong>. If you use Google Sign-In with the same email address as an existing
+            Youth Republic account, both sign-in methods link to your single Volunteer ID. Use of Google Sign-In is also subject
+            to Google&rsquo;s Terms of Service and Privacy Policy. Volunteers agree to:
           </p>
           <ul className="list-disc pl-5 space-y-1.5 mt-2">
             <li>Provide truthful, accurate demographic and contact information during registration.</li>
