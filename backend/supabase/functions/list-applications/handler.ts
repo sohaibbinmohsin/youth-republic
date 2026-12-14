@@ -1,6 +1,12 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
 import { readScopeChapterIds } from "../_shared/opportunityChapter.ts";
+import {
+  extractVolunteerProfileFields,
+  resolveVolunteerChapterMap,
+  VOLUNTEER_PROFILE_EMBED_COLUMNS,
+  type VolunteerProfileFields,
+} from "../_shared/volunteerProfile.ts";
 
 export interface ListApplicationsInput {
   organizationId: string;
@@ -11,7 +17,7 @@ export interface ListApplicationsInput {
   offset?: number;
 }
 
-export interface ApplicationListRow {
+export interface ApplicationListRow extends VolunteerProfileFields {
   id: string;
   volunteerId: string;
   volunteerCode?: string | null;
@@ -25,6 +31,10 @@ export interface ApplicationListRow {
   applicantPhone: string | null;
   volunteerStatus: string | null;
   idDocType: string | null;
+  volunteerCity?: string | null;
+  volunteerProvince?: string | null;
+  volunteerInstitution?: string | null;
+  volunteerInstitutionBranch?: string | null;
   answers: Record<string, unknown>;
   formSnapshot: unknown;
   attachmentIdsByField: Record<string, string[]>;
@@ -71,7 +81,7 @@ export async function listApplications(
   let query = supabase
     .from("applications")
     .select(
-      "id, status, applied_at, volunteer_id, opportunity_id, applicant_name, applicant_email, applicant_phone, answers, form_snapshot, volunteers(full_name, volunteer_code, status, id_doc_type), opportunities(name)",
+      `id, status, applied_at, volunteer_id, opportunity_id, applicant_name, applicant_email, applicant_phone, answers, form_snapshot, volunteers(full_name, volunteer_code, status, ${VOLUNTEER_PROFILE_EMBED_COLUMNS}), opportunities(name)`,
       { count: "exact" },
     )
     .eq("organization_id", input.organizationId)
@@ -124,15 +134,19 @@ export async function listApplications(
   const { data, error, count } = await query.order("applied_at", { ascending: false }).range(offset, offset + limit - 1);
   if (error) throw error;
 
+  const pageVolIds = (data ?? []).map((r) => r.volunteer_id as string).filter(Boolean);
+  const chapterMap = await resolveVolunteerChapterMap(supabase, pageVolIds, input.organizationId);
+
   return {
     applications: (data ?? []).map((r) => {
       const answers = (r.answers && typeof r.answers === "object" ? r.answers : {}) as Record<string, unknown>;
-      const vol = r.volunteers as unknown as { full_name?: string; volunteer_code?: string; status?: string; id_doc_type?: string | null } | null;
+      const vol = r.volunteers as unknown as Record<string, unknown> | null;
+      const volId = r.volunteer_id as string;
       return {
         id: r.id as string,
-        volunteerId: r.volunteer_id as string,
-        volunteerCode: vol?.volunteer_code ?? null,
-        volunteerName: vol?.full_name ?? "",
+        volunteerId: volId,
+        volunteerCode: (vol?.volunteer_code as string | null | undefined) ?? null,
+        volunteerName: (vol?.full_name as string | undefined) ?? "",
         opportunityId: r.opportunity_id as string,
         opportunityName: (r.opportunities as unknown as { name: string })?.name ?? "",
         status: r.status as string,
@@ -140,8 +154,13 @@ export async function listApplications(
         applicantName: (r.applicant_name as string | null) ?? null,
         applicantEmail: (r.applicant_email as string | null) ?? null,
         applicantPhone: (r.applicant_phone as string | null) ?? null,
-        volunteerStatus: vol?.status ?? null,
-        idDocType: vol?.id_doc_type ?? null,
+        volunteerStatus: (vol?.status as string | null | undefined) ?? null,
+        idDocType: (vol?.id_doc_type as string | null | undefined) ?? null,
+        volunteerCity: (vol?.city as string | null | undefined) ?? null,
+        volunteerProvince: (vol?.province as string | null | undefined) ?? null,
+        volunteerInstitution: (vol?.institution as string | null | undefined) ?? null,
+        volunteerInstitutionBranch: (vol?.institution_branch as string | null | undefined) ?? null,
+        ...extractVolunteerProfileFields(vol, chapterMap.get(volId) ?? null),
         answers,
         formSnapshot: r.form_snapshot ?? null,
         attachmentIdsByField: attachmentIdsByField(r.form_snapshot, answers),

@@ -1,6 +1,11 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
 import { resolveOrgVolunteerIds } from "../_shared/orgVolunteers.ts";
+import {
+  extractVolunteerProfileFields,
+  resolveVolunteerChapterMap,
+  type VolunteerProfileFields,
+} from "../_shared/volunteerProfile.ts";
 
 export interface ListVolunteersInput {
   organizationId: string;
@@ -13,7 +18,7 @@ export interface ListVolunteersInput {
   offset?: number;
 }
 
-export interface VolunteerSummary {
+export interface VolunteerSummary extends VolunteerProfileFields {
   id: string;
   volunteerCode: string;
   fullName: string;
@@ -48,7 +53,10 @@ export async function listVolunteers(
 
   let query = supabase
     .from("volunteers")
-    .select("id, volunteer_code, full_name, email, phone, city, province, institution, institution_branch, status", { count: "exact" })
+    .select(
+      "id, volunteer_code, full_name, email, phone, city, province, institution, institution_branch, degree_program, dob, gender, id_doc_type, id_doc_number, emergency_contact, guardian_name, guardian_contact, profile_picture_url, status",
+      { count: "exact" },
+    )
     .in("id", volunteerIds);
 
   if (input.city) query = query.eq("city", input.city);
@@ -65,6 +73,9 @@ export async function listVolunteers(
   const { data, error, count } = await query.order("full_name", { ascending: true }).range(offset, offset + limit - 1);
   if (error) throw error;
 
+  const pageVolIds = (data ?? []).map((v) => v.id as string);
+  const chapterMap = await resolveVolunteerChapterMap(supabase, pageVolIds, input.organizationId);
+
   return {
     volunteers: (data ?? []).map((v) => ({
       id: v.id as string,
@@ -77,6 +88,7 @@ export async function listVolunteers(
       institution: v.institution as string,
       institutionBranch: (v.institution_branch ?? null) as string | null,
       status: v.status as string,
+      ...extractVolunteerProfileFields(v as Record<string, unknown>, chapterMap.get(v.id as string) ?? null),
     })),
     total: count ?? 0,
   };
