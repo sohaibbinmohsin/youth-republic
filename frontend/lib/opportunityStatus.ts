@@ -75,7 +75,9 @@ export function formatInstantPkt(dateString: string): string {
     parts.find((part) => part.type === type)?.value ?? "";
   const month = PKT_MONTHS[Number(value("month")) - 1] ?? value("month");
   const dayPeriod = value("dayPeriod").replace(/\./g, "").toUpperCase();
-  return `${value("day")} ${month} ${value("year")}, ${value("hour")}:${value("minute")} ${dayPeriod} PKT`;
+  // Some ICU builds emit hour "0" for midnight in hour12 instead of "12".
+  const hour = value("hour") === "0" || value("hour") === "00" ? "12" : value("hour");
+  return `${value("day")} ${month} ${value("year")}, ${hour}:${value("minute")} ${dayPeriod} PKT`;
 }
 
 export function formatApplicationDeadlinePkt(dateString: string): string {
