@@ -173,6 +173,44 @@ Deno.test("rejects an application when opportunity status is closed", async () =
   );
 });
 
+Deno.test("accepts an application while the deadline instant is still ahead", async () => {
+  const deadline = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const result = await applyToOpportunity(sb({ applicationDeadline: deadline }), {
+    volunteerId: "v1",
+    authUserId: "u1",
+    opportunityId: "opp1",
+    answers: { why: "I care", consent: true },
+  });
+  assertEquals(result.applicationId, "app-new");
+});
+
+Deno.test("accepts an in-progress drive until its deadline and rejects it after", async () => {
+  const openDeadline = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const open = await applyToOpportunity(
+    sb({ statusOverride: "in_progress", applicationDeadline: openDeadline }),
+    {
+      volunteerId: "v1",
+      authUserId: "u1",
+      opportunityId: "opp1",
+      answers: { why: "I care", consent: true },
+    },
+  );
+  assertEquals(open.applicationId, "app-new");
+
+  const closedDeadline = new Date(Date.now() - 1).toISOString();
+  await assertRejects(
+    () =>
+      applyToOpportunity(sb({ statusOverride: "in_progress", applicationDeadline: closedDeadline }), {
+        volunteerId: "v1",
+        authUserId: "u1",
+        opportunityId: "opp1",
+        answers: { why: "I care", consent: true },
+      }),
+    Error,
+    "opportunity_unavailable",
+  );
+});
+
 Deno.test("rejects an application when application deadline has passed", async () => {
   await assertRejects(
     () =>

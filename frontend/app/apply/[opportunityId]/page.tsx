@@ -13,7 +13,11 @@ import {
   TYPE_CONFIG,
   formatOpportunityDates,
 } from "@/lib/opportunityData";
-import { computeOpportunityStatus } from "@/lib/opportunityStatus";
+import {
+  computeOpportunityStatus,
+  formatApplicationDeadlinePkt,
+  isApplicationDeadlinePassed,
+} from "@/lib/opportunityStatus";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import ApplyLoading from "./loading";
 import { isEmailVerified } from "@/lib/emailVerification";
@@ -246,9 +250,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
     deactivatedAt: opportunity.deactivated_at,
   });
 
-  const isDeadlinePassed = opportunity.application_deadline
-    ? new Date(opportunity.application_deadline).getTime() < Date.now()
-    : false;
+  const isDeadlinePassed = isApplicationDeadlinePassed(opportunity.application_deadline);
   const isOpen = status === "open" || (status === "in_progress" && !isDeadlinePassed);
 
   const locationDisplay = opportunity.is_online
@@ -327,7 +329,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
           <>
             <dt>Deadline</dt>
             <dd id="as-deadline">
-              {formatOpportunityDates(opportunity.application_deadline)}
+              {formatApplicationDeadlinePkt(opportunity.application_deadline)}
             </dd>
           </>
         )}
@@ -508,7 +510,7 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
                   : status === "completed"
                   ? `This volunteer activity has concluded. Applications are closed.`
                   : opportunity.application_deadline
-                  ? `The application deadline was ${formatOpportunityDates(opportunity.application_deadline)}. Applications are no longer being accepted.`
+                  ? `The application deadline was ${formatApplicationDeadlinePkt(opportunity.application_deadline)}. Applications are no longer being accepted.`
                   : `Applications for this opportunity are currently closed.`}
               </p>
 

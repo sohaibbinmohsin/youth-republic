@@ -7,6 +7,44 @@ export interface OpportunityStatusInputs {
   deactivatedAt: string | null;
 }
 
+const PKT_TIME_ZONE = "Asia/Karachi";
+const PKT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// True once the current instant is strictly after the stored deadline.
+// Matches opportunity_status(): now() > application_deadline, and the
+// backend helper in functions/_shared/opportunityStatus.ts. The deadline
+// instant itself is still open.
+export function isApplicationDeadlinePassed(
+  deadline: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!deadline) return false;
+  const deadlineMs = new Date(deadline).getTime();
+  if (Number.isNaN(deadlineMs)) return false;
+  return now > deadlineMs;
+}
+
+// "14 Dec 2026, 11:59 PM PKT". Always Asia/Karachi, so server render and
+// the browser show the same close time.
+export function formatApplicationDeadlinePkt(dateString: string): string {
+  const date = new Date(dateString);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: PKT_TIME_ZONE,
+    day: "numeric",
+    month: "2-digit",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const month = PKT_MONTHS[Number(value("month")) - 1] ?? value("month");
+  const dayPeriod = value("dayPeriod").replace(/\./g, "").toUpperCase();
+  return `${value("day")} ${month} ${value("year")}, ${value("hour")}:${value("minute")} ${dayPeriod} PKT`;
+}
+
 // Ports the same logic as the backend's own opportunity_status() SQL
 // function (0003_opportunities.sql) — kept in lockstep with that function
 // and with the admin portal's own independent port of it if either changes.
@@ -18,7 +56,7 @@ export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   if (o.activityStartAt && now >= new Date(o.activityStartAt).getTime() &&
       (!o.activityEndAt || now <= new Date(o.activityEndAt).getTime())) return "in_progress";
   if (o.activityEndAt && now > new Date(o.activityEndAt).getTime()) return "completed";
-  if (o.applicationDeadline && now > new Date(o.applicationDeadline).getTime()) return "closed";
+  if (isApplicationDeadlinePassed(o.applicationDeadline, now)) return "closed";
   return "open";
 }
 
@@ -166,7 +204,7 @@ export function formatOpportunityDate(
   // Case 2: Open / In Progress (accepting applications) / Closing Soon
   if (status === "open" || status === "in_progress" || status === "closing_soon") {
     if (opp.applicationDeadline) {
-      return checkRelativeDate(opp.applicationDeadline, "Closes");
+      return formatApplicationDeadlinePkt(opp.applicationDeadline);
     }
     return null;
   }
@@ -174,7 +212,7 @@ export function formatOpportunityDate(
   // Case 3: Closed
   if (status === "closed") {
     if (opp.applicationDeadline) {
-      return formatDateWithYear(opp.applicationDeadline);
+      return formatApplicationDeadlinePkt(opp.applicationDeadline);
     }
     return null;
   }
@@ -185,14 +223,14 @@ export function formatOpportunityDate(
       return formatDateWithYear(opp.activityEndAt);
     }
     if (opp.applicationDeadline) {
-      return formatDateWithYear(opp.applicationDeadline);
+      return formatApplicationDeadlinePkt(opp.applicationDeadline);
     }
     return null;
   }
 
   // Fallback
   if (opp.applicationDeadline) {
-    return formatDateWithYear(opp.applicationDeadline);
+    return formatApplicationDeadlinePkt(opp.applicationDeadline);
   }
 
   return null;
@@ -202,9 +240,7 @@ export function getOpportunityTier(
   opp: { computedStatus: string; applicationDeadline?: string | null },
   now = Date.now(),
 ): number {
-  const isDeadlinePassed = opp.applicationDeadline
-    ? new Date(opp.applicationDeadline).getTime() <= now
-    : false;
+  const isDeadlinePassed = isApplicationDeadlinePassed(opp.applicationDeadline, now);
   const isAcceptingApplications =
     (opp.computedStatus === "open" && !isDeadlinePassed) ||
     (opp.computedStatus === "in_progress" && opp.applicationDeadline != null && !isDeadlinePassed);

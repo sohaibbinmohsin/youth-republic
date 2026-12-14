@@ -1,10 +1,12 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   computeOpportunityStatus,
   getProgramStatusLabel,
   getApplicationStatusLabel,
   getOpportunityBadgeConfig,
   formatOpportunityDate,
+  formatApplicationDeadlinePkt,
+  isApplicationDeadlinePassed,
   isOpportunityLive,
   getOpportunityTier,
   isClosingSoon,
@@ -112,23 +114,66 @@ describe("getOpportunityBadgeConfig", () => {
   });
 });
 
+describe("formatApplicationDeadlinePkt", () => {
+  it("formats 23:59 Asia/Karachi with the time and PKT", () => {
+    expect(formatApplicationDeadlinePkt("2026-12-14T18:59:00.000Z")).toBe("14 Dec 2026, 11:59 PM PKT");
+  });
+
+  it("uses Pakistan's calendar date when it differs from UTC", () => {
+    expect(formatApplicationDeadlinePkt("2026-12-14T20:00:00.000Z")).toBe("15 Dec 2026, 1:00 AM PKT");
+  });
+});
+
+describe("application deadline close instant", () => {
+  const deadline = "2026-12-14T18:59:00.000Z";
+  const atDeadline = Date.parse(deadline);
+
+  it("stays open at 11:59 PM PKT and closes on the next millisecond", () => {
+    expect(isApplicationDeadlinePassed(deadline, atDeadline)).toBe(false);
+    expect(isApplicationDeadlinePassed(deadline, atDeadline + 1)).toBe(true);
+
+    const inputs = {
+      statusOverride: null,
+      applicationOpenAt: null,
+      applicationDeadline: deadline,
+      activityStartAt: null,
+      activityEndAt: null,
+      deactivatedAt: null,
+    };
+    vi.spyOn(Date, "now").mockReturnValue(atDeadline);
+    try {
+      expect(computeOpportunityStatus(inputs)).toBe("open");
+      vi.spyOn(Date, "now").mockReturnValue(atDeadline + 1);
+      expect(computeOpportunityStatus(inputs)).toBe("closed");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("keeps the exact deadline instant in the accepting tier", () => {
+    expect(getOpportunityTier({ computedStatus: "open", applicationDeadline: deadline }, atDeadline)).toBe(1);
+    expect(getOpportunityTier({ computedStatus: "in_progress", applicationDeadline: deadline }, atDeadline)).toBe(1);
+    expect(getOpportunityTier({ computedStatus: "in_progress", applicationDeadline: deadline }, atDeadline + 1)).toBe(3);
+  });
+});
+
 describe("formatOpportunityDate", () => {
   const BASE_TIME = new Date("2026-10-01T12:00:00Z").getTime();
 
-  it("formats relative 'Tomorrow' when deadline is within 24-36h", () => {
+  it("shows the deadline time in PKT when it is the next day", () => {
     const tomorrowDeadline = new Date("2026-10-02T18:00:00Z").toISOString();
     expect(formatOpportunityDate({
       computedStatus: "open",
       applicationDeadline: tomorrowDeadline,
-    }, BASE_TIME)).toBe("Tomorrow");
+    }, BASE_TIME)).toBe("2 Oct 2026, 11:00 PM PKT");
   });
 
-  it("formats 'Closes in 3 days' when deadline is 3 days away", () => {
+  it("shows the deadline time in PKT when it is a few days away", () => {
     const threeDaysDeadline = new Date("2026-10-04T12:00:00Z").toISOString();
     expect(formatOpportunityDate({
       computedStatus: "open",
       applicationDeadline: threeDaysDeadline,
-    }, BASE_TIME)).toBe("Closes in 3 days");
+    }, BASE_TIME)).toBe("4 Oct 2026, 5:00 PM PKT");
   });
 
   it("formats 'Opens in 3 days' when coming soon and opening in 3 days", () => {
@@ -139,18 +184,18 @@ describe("formatOpportunityDate", () => {
     }, BASE_TIME)).toBe("Opens in 3 days");
   });
 
-  it("formats full date with year when deadline is further out", () => {
+  it("formats full date with year and PKT time when deadline is further out", () => {
     expect(formatOpportunityDate({
       computedStatus: "open",
       applicationDeadline: "2026-10-12T18:00:00Z",
-    }, BASE_TIME)).toBe("Oct 12, 2026");
+    }, BASE_TIME)).toBe("12 Oct 2026, 11:00 PM PKT");
   });
 
-  it("formats past date with year for closed status", () => {
+  it("formats past deadline with PKT time for closed status", () => {
     expect(formatOpportunityDate({
       computedStatus: "closed",
       applicationDeadline: "2026-09-09T18:00:00Z",
-    }, BASE_TIME)).toBe("Sep 9, 2026");
+    }, BASE_TIME)).toBe("9 Sep 2026, 11:00 PM PKT");
   });
 });
 

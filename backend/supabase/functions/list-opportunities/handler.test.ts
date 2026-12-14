@@ -215,6 +215,27 @@ Deno.test("computeOpportunityStatus is 'coming_soon' before applications open", 
   }), "coming_soon");
 });
 
+Deno.test("computeOpportunityStatus stays open at 23:59 PKT and closes after that instant", () => {
+  const deadline = "2026-12-14T18:59:00.000Z";
+  const inputs = {
+    statusOverride: null,
+    applicationOpenAt: null,
+    applicationDeadline: deadline,
+    activityStartAt: null,
+    activityEndAt: null,
+    deactivatedAt: null,
+  };
+  const realNow = Date.now;
+  try {
+    Date.now = () => Date.parse(deadline);
+    assertEquals(computeOpportunityStatus(inputs), "open");
+    Date.now = () => Date.parse(deadline) + 1;
+    assertEquals(computeOpportunityStatus(inputs), "closed");
+  } finally {
+    Date.now = realNow;
+  }
+});
+
 Deno.test("computeOpportunityStatus is 'open' with no other signal", () => {
   assertEquals(computeOpportunityStatus({
     statusOverride: null, applicationOpenAt: null, applicationDeadline: null,

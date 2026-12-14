@@ -38,7 +38,8 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
 
     // Contains deadline label and single date hint
     expect(mobileBar).toHaveTextContent("Deadline");
-    expect(mobileBar).toHaveTextContent("Oct 18, 2026");
+    expect(mobileBar).toHaveTextContent("18 Oct 2026, 11:00 PM PKT");
+    expect(container.querySelector(".facts")).toHaveTextContent("18 Oct 2026, 11:00 PM PKT");
 
     // Contains Apply button linking to /apply/opp-open
     const applyLink = mobileBar?.querySelector("a");
@@ -60,6 +61,50 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
 
     const mobileBar = container.querySelector(".mobile-action-bar");
     expect(mobileBar).toBeNull();
+    expect(screen.getAllByText("Applications Closed").length).toBeGreaterThan(0);
+  });
+
+  it("keeps applications open until 11:59 PM PKT on the deadline date", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T07:42:00Z"));
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "soulfest",
+      name: "Rizq at Soulfest: Community Partner Stall",
+      type: "community",
+      application_deadline: "2026-12-14T18:59:00.000Z",
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "soulfest" }) });
+    const { container } = render(jsx);
+
+    const applyLinks = screen.getAllByRole("link", { name: "Apply" });
+    expect(applyLinks.length).toBeGreaterThan(0);
+    expect(applyLinks[0]).toHaveAttribute("href", "/apply/soulfest");
+    expect(screen.queryByText("Applications Closed")).not.toBeInTheDocument();
+    expect(container.querySelector(".facts")).toHaveTextContent("14 Dec 2026, 11:59 PM PKT");
+    expect(container.querySelector(".mobile-action-bar")).toHaveTextContent("14 Dec 2026, 11:59 PM PKT");
+    vi.useRealTimers();
+  });
+
+  it("closes applications once 11:59 PM PKT on the deadline date has passed", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T18:59:00.001Z"));
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "soulfest",
+      name: "Rizq at Soulfest: Community Partner Stall",
+      type: "community",
+      application_deadline: "2026-12-14T18:59:00.000Z",
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "soulfest" }) });
+    render(jsx);
+
+    expect(screen.getAllByText("Applications Closed").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Apply" })).not.toBeInTheDocument();
+    expect(screen.getByText("14 Dec 2026, 11:59 PM PKT")).toBeInTheDocument();
+    vi.useRealTimers();
   });
 });
 

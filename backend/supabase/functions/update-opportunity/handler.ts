@@ -6,6 +6,7 @@ import {
 } from "../_shared/verifyStaffToken.ts";
 import { verifyDriveApprovalGrant } from "../_shared/driveApprovalGrant.ts";
 import { validateFormDefinition } from "../_shared/forms.ts";
+import { normalizeApplicationDeadline } from "../_shared/applicationDeadline.ts";
 import { computeOpportunityStatus } from "../list-opportunities/handler.ts";
 
 export interface UpdateOpportunityInput {
@@ -20,7 +21,7 @@ export interface UpdateOpportunityInput {
   impactStats?: Record<string, unknown>;
   isOnline?: boolean;
   applicationOpenAt?: string;
-  applicationDeadline?: string;
+  applicationDeadline?: string | null;
   activityStartAt?: string;
   activityEndAt?: string | null;
   about?: string;
@@ -193,7 +194,9 @@ export async function updateOpportunity(
 
   if (input.impactStats !== undefined) patch.impact_stats = input.impactStats;
   if (input.applicationOpenAt !== undefined) patch.application_open_at = input.applicationOpenAt;
-  if (input.applicationDeadline !== undefined) patch.application_deadline = input.applicationDeadline;
+  if (input.applicationDeadline !== undefined) {
+    patch.application_deadline = normalizeApplicationDeadline(input.applicationDeadline);
+  }
   if (input.activityStartAt !== undefined) patch.activity_start_at = input.activityStartAt;
   if (input.activityEndAt !== undefined) patch.activity_end_at = input.activityEndAt;
   if (input.about !== undefined) patch.about = input.about;

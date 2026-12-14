@@ -249,7 +249,7 @@ describe("OpportunityCard", () => {
         }}
       />,
     );
-    expect(screen.getByText("Oct 12, 2026")).toBeInTheDocument();
+    expect(screen.getByText("12 Oct 2026, 11:00 PM PKT")).toBeInTheDocument();
   });
 
   it("renders DuotoneArt when coverImageUrl is absent", () => {

@@ -1,5 +1,5 @@
 begin;
-select plan(7);
+select plan(13);
 
 -- fixture orgs (opportunities.organization_id -> organizations FK, migration 0022)
 insert into organizations (id, name, slug) values
@@ -27,6 +27,60 @@ select is((select opportunity_status(o) from opportunities o where id = :'opp_id
 
 update opportunities set status_override = 'draft' where id = :'opp_id';
 select is((select opportunity_status(o) from opportunities o where id = :'opp_id'), 'draft', 'draft is an accepted status_override');
+
+select is(
+  to_char(application_deadline_with_default_pkt_end('2026-12-14 00:00:00+00') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-14 18:59:00',
+  'midnight UTC deadline becomes 23:59 Asia/Karachi the same date'
+);
+
+select is(
+  to_char(application_deadline_with_default_pkt_end('2026-12-14 15:00:00+05') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-14 10:00:00',
+  'an explicit closing time is kept'
+);
+
+select is(
+  to_char(application_deadline_with_default_pkt_end('2026-12-14 18:59:00+00') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-14 18:59:00',
+  '23:59 PKT is left unchanged'
+);
+
+insert into opportunities (organization_id, name, type, application_deadline)
+values (
+  '11111111-1111-1111-1111-111111111111',
+  'Soulfest deadline',
+  'event',
+  '2026-12-14 00:00:00+00'
+)
+returning id as soulfest_id \gset
+
+select is(
+  (select to_char(application_deadline at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') from opportunities where id = :'soulfest_id'),
+  '2026-12-14 18:59:00',
+  'insert of midnight UTC is stored as 23:59 PKT'
+);
+
+update opportunities set
+  status_override = null,
+  deactivated_at = null,
+  application_open_at = null,
+  activity_start_at = null,
+  activity_end_at = null,
+  application_deadline = now()
+where id = :'opp_id';
+select is(
+  (select opportunity_status(o) from opportunities o where id = :'opp_id'),
+  'open',
+  'still open at the exact application deadline instant'
+);
+
+update opportunities set application_deadline = timestamptz '2020-06-15 15:30:00+00' where id = :'opp_id';
+select is(
+  (select opportunity_status(o) from opportunities o where id = :'opp_id'),
+  'closed',
+  'closed after the application deadline instant'
+);
 
 select * from finish();
 rollback;

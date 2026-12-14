@@ -6,6 +6,8 @@ import {
   getOpportunityBadgeConfig,
   isOpportunityLive,
   formatOpportunityDate,
+  formatApplicationDeadlinePkt,
+  isApplicationDeadlinePassed,
 } from "@/lib/opportunityStatus";
 import { LiveIndicator } from "@/components/LiveIndicator";
 import { OrgAvatar } from "@/components/OrgAvatar";
@@ -60,9 +62,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     deactivatedAt: opp.deactivated_at,
   });
 
-  const isDeadlinePassed = opp.application_deadline
-    ? new Date(opp.application_deadline).getTime() < Date.now()
-    : false;
+  const isDeadlinePassed = isApplicationDeadlinePassed(opp.application_deadline);
   const isAcceptingApplications =
     status === "open" || (status === "in_progress" && !isDeadlinePassed);
 
@@ -301,11 +301,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               <>
                 <dt>Deadline</dt>
                 <dd>
-                  {new Date(opp.application_deadline).toLocaleDateString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  {formatApplicationDeadlinePkt(opp.application_deadline)}
                 </dd>
               </>
             )}

@@ -7,6 +7,20 @@ export interface OpportunityStatusInputs {
   deactivatedAt: string | null;
 }
 
+// True once the current instant is strictly after the stored deadline.
+// Matches opportunity_status(): now() > application_deadline. The deadline
+// instant itself is still open. Keep this in lockstep with the frontend
+// copy in frontend/lib/opportunityStatus.ts.
+export function isApplicationDeadlinePassed(
+  deadline: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!deadline) return false;
+  const deadlineMs = new Date(deadline).getTime();
+  if (Number.isNaN(deadlineMs)) return false;
+  return now > deadlineMs;
+}
+
 // Ports opportunity_status() from 0003_opportunities.sql
 export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   if (o.statusOverride) return o.statusOverride;
@@ -16,7 +30,7 @@ export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   if (o.activityStartAt && now >= new Date(o.activityStartAt).getTime() &&
       (!o.activityEndAt || now <= new Date(o.activityEndAt).getTime())) return "in_progress";
   if (o.activityEndAt && now > new Date(o.activityEndAt).getTime()) return "completed";
-  if (o.applicationDeadline && now > new Date(o.applicationDeadline).getTime()) return "closed";
+  if (isApplicationDeadlinePassed(o.applicationDeadline, now)) return "closed";
   return "open";
 }
 
@@ -24,9 +38,7 @@ export function getOpportunityTier(
   opp: { computedStatus: string; applicationDeadline?: string | null },
   now = Date.now(),
 ): number {
-  const isDeadlinePassed = opp.applicationDeadline
-    ? new Date(opp.applicationDeadline).getTime() <= now
-    : false;
+  const isDeadlinePassed = isApplicationDeadlinePassed(opp.applicationDeadline, now);
   const isAcceptingApplications =
     (opp.computedStatus === "open" && !isDeadlinePassed) ||
     (opp.computedStatus === "in_progress" && opp.applicationDeadline != null && !isDeadlinePassed);
