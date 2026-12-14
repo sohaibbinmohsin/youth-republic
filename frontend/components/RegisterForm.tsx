@@ -71,6 +71,7 @@ export function RegisterForm({
   initialInstitution = "",
   initialInstitutionBranch = "",
   showCnicUpload = false,
+  emailVerified = true,
   submitLabel,
   onSuccess,
   onSkip,
@@ -84,6 +85,7 @@ export function RegisterForm({
   initialInstitutionBranch?: string;
   initialCountry?: string;
   showCnicUpload?: boolean;
+  emailVerified?: boolean;
   submitLabel?: string;
   onSuccess?: () => void;
   onSkip?: () => void;
@@ -560,7 +562,12 @@ export function RegisterForm({
       </div>
 
       <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>
-        <label htmlFor="email">Email</label>
+        <div className="flex items-center justify-between mb-1">
+          <label htmlFor="email" className="mb-0">Email</label>
+          <span className={`pill ${emailVerified ? "pill--pos" : "pill--pend"} text-[0.7rem] py-0.5 px-2`}>
+            {emailVerified ? "Verified" : "Unverified"}
+          </span>
+        </div>
         <input id="email" type="email" required readOnly value={form.email} />
         <p className="hint">This address is confirmed from your account and cannot be changed here.</p>
         {fieldErrors.email && <p className="field__error" role="alert">{fieldErrors.email}</p>}

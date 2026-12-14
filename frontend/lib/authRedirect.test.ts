@@ -52,6 +52,18 @@ describe("authConfirmRedirectTarget", () => {
     expect(
       authConfirmRedirectTarget({ type: "email", next: "/portfolio", verified: false }),
     ).toBe("/register?error=confirm");
+    expect(
+      authConfirmRedirectTarget({ type: "signup", next: "/apply/opp-1", verified: false }),
+    ).toBe("/register?error=confirm&redirectTo=%2Fapply%2Fopp-1");
+  });
+
+  it("sends a failed PKCE code signup confirmation to login with confirmed=1 and preserves next", () => {
+    expect(
+      authConfirmRedirectTarget({ type: null, next: "/apply/opp-1", verified: false, hasCode: true }),
+    ).toBe("/login?confirmed=1&redirectTo=%2Fapply%2Fopp-1");
+    expect(
+      authConfirmRedirectTarget({ type: null, next: "/portfolio", verified: false, hasCode: true }),
+    ).toBe("/login?confirmed=1");
   });
 });
 

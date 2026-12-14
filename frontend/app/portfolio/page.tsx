@@ -29,6 +29,7 @@ import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import { SUPPORT_MAILTO } from "@/components/UnverifiedProfileNoticeCard";
 import { formatInstantPkt } from "@/lib/opportunityStatus";
+import { isEmailVerified } from "@/lib/emailVerification";
 import PortfolioLoading from "./loading";
 
 const GENDER_OPTIONS = [
@@ -343,12 +344,14 @@ export default function PortfolioPage() {
   // Bumped on every "go to this details field" click so a second click still
   // scrolls when the details tab is already open.
   const [detailsScroll, setDetailsScroll] = useState<{ id: string; nonce: number } | null>(null);
+  const [emailVerified, setEmailVerified] = useState(true);
 
   async function loadAll() {
     const supabase = getBrowserSupabaseClient();
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) return;
     setAccessToken(sessionData.session.access_token);
+    setEmailVerified(isEmailVerified(sessionData.session.user));
 
     const authUserId = sessionData.session.user.id;
     const sessionEmail = sessionData.session.user.email ?? "";
@@ -1288,6 +1291,7 @@ export default function PortfolioPage() {
               <RegisterForm
                 accessToken={accessToken}
                 email={volunteer.email}
+                emailVerified={emailVerified}
                 initialFullName={volunteer.full_name !== "Volunteer" ? volunteer.full_name : ""}
                 initialPhone={volunteer.phone}
                 initialCity={volunteer.city !== "Pakistan" ? volunteer.city : ""}
@@ -1316,7 +1320,9 @@ export default function PortfolioPage() {
               <div className="field">
                 <div className="flex items-center justify-between mb-1">
                   <label htmlFor="portfolio-email" className="mb-0">Email address</label>
-                  <span className="pill pill--pos text-[0.7rem] py-0.5 px-2">Verified</span>
+                  <span className={`pill ${emailVerified ? "pill--pos" : "pill--pend"} text-[0.7rem] py-0.5 px-2`}>
+                    {emailVerified ? "Verified" : "Unverified"}
+                  </span>
                 </div>
                 <input id="portfolio-email" type="email" readOnly value={volunteer.email ?? ""} className="bg-gray-50 cursor-not-allowed" />
               </div>

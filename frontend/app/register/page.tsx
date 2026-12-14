@@ -243,7 +243,7 @@ function RegisterContent() {
           </h1>
           <p>
             {confirmExpired
-              ? "This confirmation link is invalid or has expired."
+              ? "This confirmation link is invalid or has expired. If you already confirmed your email, sign in to continue."
               : awaitingEmail
               ? "Open the confirmation link to continue. Portfolio details come after your email is verified."
               : showPortfolio

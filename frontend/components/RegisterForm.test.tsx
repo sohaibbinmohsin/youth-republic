@@ -478,4 +478,13 @@ describe("RegisterForm", () => {
       );
     });
   });
+
+  it("shows a Verified pill above the email field by default and Unverified when emailVerified is false", () => {
+    const { rerender } = render(<RegisterForm accessToken={accessToken} email="test@example.com" />);
+    const emailField = screen.getByLabelText("Email").closest(".field");
+    expect(emailField).toHaveTextContent("Verified");
+
+    rerender(<RegisterForm accessToken={accessToken} email="test@example.com" emailVerified={false} />);
+    expect(emailField).toHaveTextContent("Unverified");
+  });
 });
