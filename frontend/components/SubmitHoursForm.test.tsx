@@ -62,7 +62,7 @@ describe("SubmitHoursForm", () => {
     await user.type(screen.getByLabelText("Date"), "2026-05-20");
     await user.type(screen.getByLabelText("Hours"), "2");
     await user.click(screen.getByRole("button", { name: "Submit hours" }));
-    expect(screen.getByText(/drive started on 1 Jun 2026/i)).toBeInTheDocument();
+    expect(screen.getByText(/drive started on 1 Jun 2026, 5:00 AM PKT/i)).toBeInTheDocument();
     expect(edgeFunctions.submitHours).not.toHaveBeenCalled();
 
     await user.clear(screen.getByLabelText("Date"));

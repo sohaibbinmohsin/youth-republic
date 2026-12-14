@@ -87,6 +87,54 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
     vi.useRealTimers();
   });
 
+  it("shows PKT times for open, start, and end and keeps Soulfest accepting", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-14T09:00:00Z"));
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "soulfest",
+      name: "Rizq at Soulfest: Community Partner Stall",
+      type: "community",
+      application_open_at: "2026-12-09T19:00:00.000Z",
+      application_deadline: "2026-12-14T18:59:00.000Z",
+      activity_start_at: "2026-12-17T19:00:00.000Z",
+      activity_end_at: "2026-12-20T18:59:59.000Z",
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "soulfest" }) });
+    const { container } = render(jsx);
+    const facts = container.querySelector(".facts") as HTMLElement;
+
+    expect(screen.getAllByRole("link", { name: "Apply" }).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Applications Closed")).not.toBeInTheDocument();
+    expect(within(facts).getByText("14 Dec 2026, 11:59 PM PKT")).toBeInTheDocument();
+    expect(within(facts).getByText("18 Dec 2026, 12:00 AM PKT")).toBeInTheDocument();
+    expect(within(facts).getByText("20 Dec 2026, 11:59 PM PKT")).toBeInTheDocument();
+    expect(within(facts).getByText("Activity ends")).toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
+  it("shows the applications-open time in PKT before the drive opens", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-13T12:00:00Z"));
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "soon",
+      name: "Campus Drive",
+      type: "community",
+      application_open_at: "2026-12-13T19:00:00.000Z",
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "soon" }) });
+    render(jsx);
+
+    expect(screen.getByText("Applications Open Soon")).toBeInTheDocument();
+    expect(screen.getAllByText("14 Dec 2026, 12:00 AM PKT").length).toBeGreaterThan(0);
+    expect(screen.getByText("Applications open on 14 Dec 2026, 12:00 AM PKT.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Apply" })).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
+
   it("closes applications once 11:59 PM PKT on the deadline date has passed", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-12-14T18:59:00.001Z"));

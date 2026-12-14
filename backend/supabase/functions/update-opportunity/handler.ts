@@ -7,6 +7,11 @@ import {
 import { verifyDriveApprovalGrant } from "../_shared/driveApprovalGrant.ts";
 import { validateFormDefinition } from "../_shared/forms.ts";
 import { normalizeApplicationDeadline } from "../_shared/applicationDeadline.ts";
+import {
+  normalizeActivityEndAt,
+  normalizeActivityStartAt,
+  normalizeApplicationOpenAt,
+} from "../_shared/driveSchedule.ts";
 import { computeOpportunityStatus } from "../list-opportunities/handler.ts";
 
 export interface UpdateOpportunityInput {
@@ -193,12 +198,14 @@ export async function updateOpportunity(
   }
 
   if (input.impactStats !== undefined) patch.impact_stats = input.impactStats;
-  if (input.applicationOpenAt !== undefined) patch.application_open_at = input.applicationOpenAt;
+  if (input.applicationOpenAt !== undefined) {
+    patch.application_open_at = normalizeApplicationOpenAt(input.applicationOpenAt);
+  }
   if (input.applicationDeadline !== undefined) {
     patch.application_deadline = normalizeApplicationDeadline(input.applicationDeadline);
   }
-  if (input.activityStartAt !== undefined) patch.activity_start_at = input.activityStartAt;
-  if (input.activityEndAt !== undefined) patch.activity_end_at = input.activityEndAt;
+  if (input.activityStartAt !== undefined) patch.activity_start_at = normalizeActivityStartAt(input.activityStartAt);
+  if (input.activityEndAt !== undefined) patch.activity_end_at = normalizeActivityEndAt(input.activityEndAt);
   if (input.about !== undefined) patch.about = input.about;
   if (input.duties !== undefined) patch.duties = input.duties;
   if (input.eligibility !== undefined) patch.eligibility = input.eligibility;

@@ -1,5 +1,5 @@
 begin;
-select plan(13);
+select plan(26);
 
 -- fixture orgs (opportunities.organization_id -> organizations FK, migration 0022)
 insert into organizations (id, name, slug) values
@@ -80,6 +80,108 @@ select is(
   (select opportunity_status(o) from opportunities o where id = :'opp_id'),
   'closed',
   'closed after the application deadline instant'
+);
+
+select is(
+  timestamptz_with_default_pkt_start(null) is null,
+  true,
+  'null schedule instant stays null'
+);
+
+select is(
+  to_char(timestamptz_with_default_pkt_start('2026-12-14 00:00:00+00') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-13 19:00:00',
+  'midnight UTC open or start becomes 00:00 Asia/Karachi the same date'
+);
+
+select is(
+  to_char(timestamptz_with_default_pkt_start('2026-12-14 15:00:00+05') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-14 10:00:00',
+  'an explicit start time is kept'
+);
+
+select is(
+  to_char(timestamptz_with_default_pkt_start('2026-12-13 19:00:00+00') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-13 19:00:00',
+  '00:00 PKT is left unchanged'
+);
+
+select is(
+  to_char(timestamptz_with_default_pkt_end('2026-12-20 00:00:00+00') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-20 18:59:59',
+  'midnight UTC drive end becomes 23:59:59 Asia/Karachi the same date'
+);
+
+select is(
+  to_char(timestamptz_with_default_pkt_end('2026-12-20 18:00:00+05') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-20 13:00:00',
+  'an explicit end time is kept'
+);
+
+select is(
+  to_char(timestamptz_with_default_pkt_end('2026-12-20 18:59:59+00') at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS'),
+  '2026-12-20 18:59:59',
+  '23:59:59 PKT is left unchanged'
+);
+
+insert into opportunities (
+  organization_id, name, type,
+  application_open_at, activity_start_at, activity_end_at, application_deadline
+)
+values (
+  '11111111-1111-1111-1111-111111111111',
+  'Soulfest schedule',
+  'event',
+  '2026-12-10 00:00:00+00',
+  '2026-12-18 00:00:00+00',
+  '2026-12-20 00:00:00+00',
+  '2026-12-14 18:59:00+00'
+)
+returning id as schedule_id \gset
+
+select is(
+  (select to_char(application_open_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') from opportunities where id = :'schedule_id'),
+  '2026-12-09 19:00:00',
+  'insert of midnight UTC applications open is stored as 00:00 PKT'
+);
+
+select is(
+  (select to_char(activity_start_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') from opportunities where id = :'schedule_id'),
+  '2026-12-17 19:00:00',
+  'insert of midnight UTC drive start is stored as 00:00 PKT'
+);
+
+select is(
+  (select to_char(activity_end_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') from opportunities where id = :'schedule_id'),
+  '2026-12-20 18:59:59',
+  'insert of midnight UTC drive end is stored as 23:59:59 PKT'
+);
+
+select is(
+  (select to_char(application_deadline at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS') from opportunities where id = :'schedule_id'),
+  '2026-12-14 18:59:00',
+  'schedule trigger does not move an existing 23:59 PKT deadline'
+);
+
+update opportunities set
+  status_override = null,
+  deactivated_at = null,
+  application_open_at = now() + interval '1 hour',
+  activity_start_at = null,
+  activity_end_at = null,
+  application_deadline = null
+where id = :'opp_id';
+select is(
+  (select opportunity_status(o) from opportunities o where id = :'opp_id'),
+  'coming_soon',
+  'coming_soon before the applications-open instant'
+);
+
+update opportunities set application_open_at = now() where id = :'opp_id';
+select is(
+  (select opportunity_status(o) from opportunities o where id = :'opp_id'),
+  'open',
+  'open at the exact applications-open instant'
 );
 
 select * from finish();

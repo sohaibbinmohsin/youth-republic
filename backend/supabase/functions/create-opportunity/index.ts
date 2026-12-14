@@ -22,7 +22,7 @@ export async function handler(req: Request): Promise<Response> {
       ? 401
       : message === "forbidden"
       ? 403
-      : message === "invalid_form" || message === "invalid_deadline"
+      : message === "invalid_form" || message === "invalid_deadline" || message === "invalid_datetime"
       ? 422
       : 400;
     return new Response(JSON.stringify({ error: message }), { status, headers: corsHeaders });
