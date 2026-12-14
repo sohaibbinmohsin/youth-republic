@@ -17,6 +17,7 @@ function LoginForm() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   const redirectToParam = searchParams.get("redirectTo");
+  const emailConfirmed = searchParams.get("confirmed") === "1";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -81,6 +82,12 @@ function LoginForm() {
         <div className="auth-head">
           <h1 className="display">Sign in</h1>
           <p>One volunteer record across every organization on Youth Republic.</p>
+
+          {emailConfirmed && !error && (
+            <div className="notice" style={{ background: "var(--st-pos-bg)", color: "var(--st-pos-fg)" }} role="status">
+              Your email is confirmed. Sign in to continue.
+            </div>
+          )}
 
           {error && (
             <div className="notice" style={{ background: "var(--st-neg-bg)", color: "var(--st-neg-fg)" }} role="alert">

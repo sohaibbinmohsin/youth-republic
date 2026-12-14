@@ -103,4 +103,10 @@ describe("LoginPage", () => {
       expect(pushMock).toHaveBeenCalledWith("/portfolio");
     });
   });
+
+  it("shows a confirmation banner when confirmed=1 is in the query", () => {
+    mockSearchParams = new URLSearchParams("confirmed=1&redirectTo=%2Fapply%2Fopp-1");
+    render(<LoginPage />);
+    expect(screen.getByRole("status")).toHaveTextContent(/email is confirmed/i);
+  });
 });

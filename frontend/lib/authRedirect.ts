@@ -28,6 +28,19 @@ export function isRecoveryNext(type: string | null | undefined, next: string | n
   return path === "/reset-password" || path.startsWith("/reset-password?");
 }
 
+export function extractAuthConfirmNext(searchParams: URLSearchParams): string | null {
+  const direct = searchParams.get("next");
+  if (direct) return direct;
+  const redirectTo = searchParams.get("redirect_to");
+  if (!redirectTo) return null;
+  try {
+    const parsed = new URL(redirectTo, INTERNAL_ORIGIN);
+    return parsed.searchParams.get("next");
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Where `/auth/confirm` should send the browser after a signup or recovery link.
  * Unverified links never land on a page that can set a password.
@@ -36,10 +49,20 @@ export function authConfirmRedirectTarget(input: {
   type: string | null;
   next: string | null;
   verified: boolean;
+  hasCode?: boolean;
 }): string {
   const recovery = isRecoveryNext(input.type, input.next);
   if (!input.verified) {
-    return recovery ? "/reset-password?error=invalid" : "/register?error=confirm";
+    if (recovery) return "/reset-password?error=invalid";
+    const safeNext = safeInternalPath(input.next, "/portfolio");
+    if (input.hasCode) {
+      return safeNext === "/portfolio"
+        ? "/login?confirmed=1"
+        : `/login?confirmed=1&redirectTo=${encodeURIComponent(safeNext)}`;
+    }
+    return safeNext === "/portfolio"
+      ? "/register?error=confirm"
+      : `/register?error=confirm&redirectTo=${encodeURIComponent(safeNext)}`;
   }
 
   if (recovery) {

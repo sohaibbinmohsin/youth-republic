@@ -1,7 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { authConfirmRedirectTarget, isRecoveryNext } from "@/lib/authRedirect";
+import { authConfirmRedirectTarget, extractAuthConfirmNext, isRecoveryNext } from "@/lib/authRedirect";
 import {
   RECOVERY_PENDING_COOKIE,
   expiredAuthDestination,
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
   const tokenHash = url.searchParams.get("token_hash");
   const type = url.searchParams.get("type");
   const code = url.searchParams.get("code");
-  const next = url.searchParams.get("next");
+  const next = extractAuthConfirmNext(url.searchParams);
 
   const pendingCookies: { name: string; value: string; options?: Parameters<NextResponse["cookies"]["set"]>[2] }[] =
     [];
@@ -90,7 +90,7 @@ export async function GET(request: NextRequest) {
 
   const location = expired
     ? expiredAuthRedirect(url.pathname, url.search) ?? expiredAuthDestination(url.search, url.pathname)
-    : authConfirmRedirectTarget({ type, next, verified });
+    : authConfirmRedirectTarget({ type, next, verified, hasCode: Boolean(code) });
   const response = NextResponse.redirect(new URL(location, request.url));
   pendingCookies.forEach(({ name, value, options }) => {
     response.cookies.set(name, value, options);
