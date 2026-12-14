@@ -42,7 +42,7 @@ interface Fixtures {
   } | null;
   totalVerifiedHours: number;
   chapterLink?: { chapters: { name: string } } | null;
-  applications?: Array<{ id: string; opportunity_id?: string; status: string; opportunities: { id?: string; name: string; type?: string; location?: string } | null; organizations?: { name: string } | null }>;
+  applications?: Array<{ id: string; opportunity_id?: string; status: string; opportunities: { id?: string; name: string; type?: string; location?: string; status_override?: string | null; application_open_at?: string | null; application_deadline?: string | null; activity_start_at?: string | null; activity_end_at?: string | null; deactivated_at?: string | null } | null; organizations?: { name: string } | null }>;
   activityHours?: Array<{
     id: string;
     role: string | null;
@@ -333,6 +333,39 @@ describe("PortfolioPage", () => {
     const resumeLink = screen.getByRole("link", { name: "Resume" });
     expect(resumeLink).toBeInTheDocument();
     expect(resumeLink).toHaveAttribute("href", "/apply/opp-comm-1");
+  });
+
+  it("hides the Resume button and shows Applications closed for a draft whose opportunity is closed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: { id: "vol-1", full_name: "Aisha Khan", city: "Lahore", institution: "LUMS", created_at: "2026-01-15T00:00:00Z" },
+        totalVerifiedHours: 0,
+        applications: [
+          {
+            id: "app-draft-closed",
+            status: "draft",
+            opportunities: {
+              id: "opp-closed-1",
+              name: "Sports Gala 2026",
+              type: "community",
+              location: "Lahore",
+              application_deadline: "2020-01-01T00:00:00Z",
+            },
+          },
+        ],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByText("Aisha Khan")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Applications" }));
+
+    expect(await screen.findByText("Sports Gala 2026")).toBeInTheDocument();
+    expect(screen.getByText("Draft")).toBeInTheDocument();
+    expect(screen.getByText("Applications closed")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Resume" })).not.toBeInTheDocument();
   });
 
   it("hides city and shows 'Online' when application opportunity is online, and picks up browser drafts", async () => {
