@@ -19,6 +19,7 @@ export interface OpportunityItem {
   organizationName: string;
   organizationLogoUrl?: string | null;
   organizationBrandColor?: string | null;
+  chapterId?: string | null;
   chapterName?: string | null;
   chapterLogoUrl?: string | null;
   coverImageUrl?: string | null;
@@ -176,13 +177,23 @@ export function NoticeboardHub({ initialOpportunities, isLoading = false }: Noti
       }
 
       // Default: "newest"
-      // 1. Applications open first
-      // 2. Coming soon
-      // 3. Applications closed but in progress
-      // 4. Closed (not in progress)
-      // 5. Drive completed
-      const tierA = getOpportunityTier(a, now);
-      const tierB = getOpportunityTier(b, now);
+      // 1. Main organization (not a chapter): Applications open
+      // 2. Main organization (not a chapter): Coming soon
+      // 3. Chapter: Applications open
+      // 4. Chapter: Coming soon
+      // 5. Applications closed but in progress
+      // 6. Closed (not in progress)
+      // 7. Drive completed
+      const getNoticeboardTier = (opp: OpportunityItem): number => {
+        const statusTier = getOpportunityTier(opp, now);
+        if (statusTier <= 2) {
+          const isChapter = Boolean(opp.chapterId || opp.chapterName?.trim());
+          return isChapter ? statusTier + 2 : statusTier;
+        }
+        return statusTier + 2;
+      };
+      const tierA = getNoticeboardTier(a);
+      const tierB = getNoticeboardTier(b);
       if (tierA !== tierB) {
         return tierA - tierB;
       }

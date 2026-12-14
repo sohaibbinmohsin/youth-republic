@@ -309,4 +309,85 @@ describe("NoticeboardHub", () => {
     expect(screen.getByRole("heading", { level: 3, name: "Ramazan Dastarkhawan" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { level: 3, name: "Murree Planting" })).not.toBeInTheDocument();
   });
+
+  it("prioritizes main-org open and coming-soon drives ahead of chapter drives while keeping closed/completed drives at the end", () => {
+    const opps: OpportunityItem[] = [
+      {
+        id: "main-completed",
+        name: "Main Completed Drive",
+        type: "community",
+        location: "Lahore",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        computedStatus: "completed",
+        createdAt: "2026-09-07T10:00:00Z",
+      },
+      {
+        id: "main-closed",
+        name: "Main Closed Drive",
+        type: "community",
+        location: "Lahore",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        computedStatus: "closed",
+        createdAt: "2026-09-07T09:00:00Z",
+      },
+      {
+        id: "chapter-open",
+        name: "Chapter Open Drive",
+        type: "community",
+        location: "Karachi",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        chapterId: "chap-1",
+        chapterName: "Rizq Karachi Chapter",
+        computedStatus: "open",
+        createdAt: "2026-09-07T08:00:00Z",
+      },
+      {
+        id: "chapter-coming-soon",
+        name: "Chapter Coming Soon Drive",
+        type: "community",
+        location: "Islamabad",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        chapterId: "chap-2",
+        chapterName: "Rizq Islamabad Chapter",
+        computedStatus: "coming_soon",
+        createdAt: "2026-09-07T07:00:00Z",
+      },
+      {
+        id: "main-coming-soon",
+        name: "Main Coming Soon Drive",
+        type: "community",
+        location: "Lahore",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        computedStatus: "coming_soon",
+        createdAt: "2026-09-06T06:00:00Z",
+      },
+      {
+        id: "main-open",
+        name: "Main Open Drive",
+        type: "community",
+        location: "Lahore",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        computedStatus: "open",
+        createdAt: "2026-09-05T05:00:00Z",
+      },
+    ];
+
+    render(<NoticeboardHub initialOpportunities={opps} />);
+
+    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent?.trim());
+    expect(titles).toEqual([
+      "Main Open Drive",
+      "Main Coming Soon Drive",
+      "Chapter Open Drive",
+      "Chapter Coming Soon Drive",
+      "Main Closed Drive",
+      "Main Completed Drive",
+    ]);
+  });
 });
