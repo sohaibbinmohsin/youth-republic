@@ -800,7 +800,12 @@ export const ApplyForm = forwardRef<
             </div>
           </div>
           <div className="field">
-            <label htmlFor="a-email">Email</label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="a-email" className="mb-0">Email</label>
+              <span className={`pill ${emailVerified !== false ? "pill--pos" : "pill--pend"} text-[0.7rem] py-0.5 px-2`}>
+                {emailVerified !== false ? "Verified" : "Unverified"}
+              </span>
+            </div>
             <input id="a-email" type="email" value={profile.email ?? ""} readOnly />
             <p className="hint">These come from your profile. Update them in Profile if they&rsquo;ve changed.</p>
           </div>
@@ -846,7 +851,12 @@ export const ApplyForm = forwardRef<
           </div>
 
           <div className={`field ${fieldErrors.email ? "has-error" : ""}`}>
-            <label htmlFor="a-email">Email</label>
+            <div className="flex items-center justify-between mb-1">
+              <label htmlFor="a-email" className="mb-0">Email</label>
+              <span className={`pill ${emailVerified !== false ? "pill--pos" : "pill--pend"} text-[0.7rem] py-0.5 px-2`}>
+                {emailVerified !== false ? "Verified" : "Unverified"}
+              </span>
+            </div>
             <input id="a-email" type="email" value={profileDraft.email} readOnly />
             {fieldErrors.email && <p className="field__error">{fieldErrors.email}</p>}
           </div>
