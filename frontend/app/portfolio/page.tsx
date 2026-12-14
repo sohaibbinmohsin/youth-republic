@@ -28,6 +28,7 @@ import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
 import { SUPPORT_MAILTO } from "@/components/UnverifiedProfileNoticeCard";
+import { formatInstantPkt } from "@/lib/opportunityStatus";
 import PortfolioLoading from "./loading";
 
 const GENDER_OPTIONS = [
@@ -206,20 +207,10 @@ function programmeDates(
 ): string {
   const startIso = startAt ?? selectedAt;
   if (!startIso) return "Ongoing";
-  const s = new Date(startIso);
-  if (!endAt) return `${formatDay(startIso)} — ongoing`;
-  const e = new Date(endAt);
-  const sameYear = s.getFullYear() === e.getFullYear();
-  const sameMonth = sameYear && s.getMonth() === e.getMonth();
-  if (sameMonth) {
-    // "1 — 12 Mar 2024"
-    return `${s.getDate()} — ${e.getDate()} ${e.toLocaleDateString("en-GB", { month: "short", year: "numeric" })}`;
-  }
-  if (sameYear) {
-    // "28 Feb — 3 Mar 2024"
-    return `${s.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} — ${formatDay(endAt)}`;
-  }
-  return `${formatDay(startIso)} — ${formatDay(endAt)}`;
+  const startLabel = formatInstantPkt(startIso) || formatDay(startIso);
+  if (!endAt) return `${startLabel} — ongoing`;
+  const endLabel = formatInstantPkt(endAt) || formatDay(endAt);
+  return `${startLabel} — ${endLabel}`;
 }
 
 type SessionBucketKey = "verified" | "pending" | "rejected";

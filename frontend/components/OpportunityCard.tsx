@@ -3,10 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  canAcceptApplications,
   getOpportunityBadgeConfig,
   isOpportunityLive,
   formatOpportunityDate,
-  isApplicationDeadlinePassed,
 } from "@/lib/opportunityStatus";
 
 export interface OpportunitySummary {
@@ -54,10 +54,12 @@ export function OpportunityCard({ opportunity }: { opportunity: OpportunitySumma
   const orgConf = getOrgConfig(displayName);
 
   const status = opportunity.computedStatus ?? "open";
-  const isDeadlinePassed = isApplicationDeadlinePassed(opportunity.applicationDeadline);
-  const isAcceptingApplications =
-    status === "open" ||
-    (status === "in_progress" && opportunity.applicationDeadline != null && !isDeadlinePassed);
+  const isAcceptingApplications = canAcceptApplications({
+    status,
+    applicationOpenAt: opportunity.applicationOpenAt,
+    applicationDeadline: opportunity.applicationDeadline,
+    inProgressRequiresDeadline: true,
+  });
   const badge = getOpportunityBadgeConfig(status, isAcceptingApplications, {
     applicationDeadline: opportunity.applicationDeadline,
   });

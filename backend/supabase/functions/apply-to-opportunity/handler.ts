@@ -1,7 +1,7 @@
 // backend/supabase/functions/apply-to-opportunity/handler.ts
 import { SupabaseClient } from "@supabase/supabase-js";
 import { validateAnswers, resolveConsent, type FormDefinition } from "../_shared/forms.ts";
-import { computeOpportunityStatus, isApplicationDeadlinePassed } from "../_shared/opportunityStatus.ts";
+import { canAcceptApplications, computeOpportunityStatus } from "../_shared/opportunityStatus.ts";
 
 export interface ChapterAffiliationInput {
   affiliated: boolean;
@@ -94,10 +94,13 @@ export async function applyToOpportunity(
     deactivatedAt: opp.deactivated_at ?? null,
   });
 
-  const isDeadlinePassed = isApplicationDeadlinePassed(opp.application_deadline);
-  const isAcceptingApplications =
-    status === "open" || (status === "in_progress" && !isDeadlinePassed);
-  if (!isAcceptingApplications) throw new Error("opportunity_unavailable");
+  if (!canAcceptApplications({
+    status,
+    applicationOpenAt: opp.application_open_at,
+    applicationDeadline: opp.application_deadline,
+  })) {
+    throw new Error("opportunity_unavailable");
+  }
 
   const form = opp.application_form as FormDefinition;
   const result = validateAnswers(form, input.answers);

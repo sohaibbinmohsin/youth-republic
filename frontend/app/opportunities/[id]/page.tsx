@@ -2,12 +2,13 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import {
+  canAcceptApplications,
   computeOpportunityStatus,
   getOpportunityBadgeConfig,
   isOpportunityLive,
   formatOpportunityDate,
   formatApplicationDeadlinePkt,
-  isApplicationDeadlinePassed,
+  formatInstantPkt,
 } from "@/lib/opportunityStatus";
 import { LiveIndicator } from "@/components/LiveIndicator";
 import { OrgAvatar } from "@/components/OrgAvatar";
@@ -62,9 +63,11 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
     deactivatedAt: opp.deactivated_at,
   });
 
-  const isDeadlinePassed = isApplicationDeadlinePassed(opp.application_deadline);
-  const isAcceptingApplications =
-    status === "open" || (status === "in_progress" && !isDeadlinePassed);
+  const isAcceptingApplications = canAcceptApplications({
+    status,
+    applicationOpenAt: opp.application_open_at,
+    applicationDeadline: opp.application_deadline,
+  });
 
   const presenter = resolveOpportunityPresenter(opp);
   const orgConf = getOrgConfig(presenter.name);
@@ -288,11 +291,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               <>
                 <dt>Applications open</dt>
                 <dd>
-                  {new Date(opp.application_open_at).toLocaleDateString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  {formatInstantPkt(opp.application_open_at)}
                 </dd>
               </>
             )}
@@ -310,11 +309,16 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               <>
                 <dt>Activity starts</dt>
                 <dd>
-                  {new Date(opp.activity_start_at).toLocaleDateString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
+                  {formatInstantPkt(opp.activity_start_at)}
+                </dd>
+              </>
+            )}
+
+            {opp.activity_end_at && (
+              <>
+                <dt>Activity ends</dt>
+                <dd>
+                  {formatInstantPkt(opp.activity_end_at)}
                 </dd>
               </>
             )}
@@ -349,7 +353,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
                 </button>
                 <p className="hint text-center">
                   {opp.application_open_at
-                    ? `Applications open on ${new Date(opp.application_open_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.`
+                    ? `Applications open on ${formatInstantPkt(opp.application_open_at)}.`
                     : "Applications for this drive will open shortly."}
                 </p>
               </>

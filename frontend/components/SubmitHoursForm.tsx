@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { finalizeAttachment, requestAttachmentUpload, submitHours } from "@/lib/edgeFunctions";
+import { formatInstantPkt, pktCalendarDate } from "@/lib/opportunityStatus";
 import { PhotoLightbox } from "@/components/PhotoLightbox";
 
 const ERROR_TEXT: Record<string, string> = {
@@ -24,11 +25,10 @@ const ERROR_TEXT: Record<string, string> = {
 const PHOTO_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 
-/** ISO datetime -> "YYYY-MM-DD" for a <input type="date"> min/max. */
+/** ISO datetime -> "YYYY-MM-DD" in Asia/Karachi for a date input min/max. */
 function toDateInput(iso?: string | null): string {
   if (!iso) return "";
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+  return pktCalendarDate(iso);
 }
 
 function previewUrlFor(file: File): string | null {
@@ -153,7 +153,7 @@ export function SubmitHoursForm({
     if (!activityDate) {
       next.date = "Pick the date you volunteered.";
     } else if (minDate && activityDate < minDate) {
-      next.date = `The drive started on ${new Date(minDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} — pick that day or later.`;
+      next.date = `The drive started on ${driveStartAt ? formatInstantPkt(driveStartAt) : minDate} — pick that day or later.`;
     } else if (today && activityDate > today) {
       next.date = "You can't log hours for a future date.";
     }

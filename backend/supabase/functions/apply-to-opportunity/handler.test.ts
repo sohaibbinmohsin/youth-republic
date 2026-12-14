@@ -17,6 +17,7 @@ interface SbOpts {
   deactivatedAt?: string | null;
   statusOverride?: string | null;
   applicationDeadline?: string | null;
+  applicationOpenAt?: string | null;
   activeChapters?: Array<{ id: string; name?: string; city?: string | null }>;
   capture?: {
     application?: Record<string, unknown>;
@@ -54,7 +55,7 @@ function sb(opts: SbOpts = {}) {
                 deactivated_at: opts.deactivatedAt ?? null,
                 status_override: opts.statusOverride ?? null,
                 application_deadline: opts.applicationDeadline ?? null,
-                application_open_at: null,
+                application_open_at: opts.applicationOpenAt ?? null,
                 activity_start_at: null,
                 activity_end_at: null,
                 application_form: opts.oppForm ?? form,
@@ -209,6 +210,43 @@ Deno.test("accepts an in-progress drive until its deadline and rejects it after"
     Error,
     "opportunity_unavailable",
   );
+});
+
+Deno.test("rejects an application before the applications-open instant, including a manual open override", async () => {
+  const futureOpen = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  await assertRejects(
+    () =>
+      applyToOpportunity(sb({ applicationOpenAt: futureOpen }), {
+        volunteerId: "v1",
+        authUserId: "u1",
+        opportunityId: "opp1",
+        answers: { why: "I care", consent: true },
+      }),
+    Error,
+    "opportunity_unavailable",
+  );
+  await assertRejects(
+    () =>
+      applyToOpportunity(sb({ statusOverride: "open", applicationOpenAt: futureOpen }), {
+        volunteerId: "v1",
+        authUserId: "u1",
+        opportunityId: "opp1",
+        answers: { why: "I care", consent: true },
+      }),
+    Error,
+    "opportunity_unavailable",
+  );
+});
+
+Deno.test("accepts an application at the exact applications-open instant", async () => {
+  const openAt = new Date().toISOString();
+  const result = await applyToOpportunity(sb({ applicationOpenAt: openAt }), {
+    volunteerId: "v1",
+    authUserId: "u1",
+    opportunityId: "opp1",
+    answers: { why: "I care", consent: true },
+  });
+  assertEquals(result.applicationId, "app-new");
 });
 
 Deno.test("rejects an application when application deadline has passed", async () => {

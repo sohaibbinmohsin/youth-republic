@@ -1,4 +1,5 @@
 import { SupabaseClient } from "@supabase/supabase-js";
+import { pktCalendarDate } from "../_shared/driveSchedule.ts";
 
 export interface SubmitHoursInput {
   authUserId: string;
@@ -80,13 +81,16 @@ export async function submitHours(
   }
 
   // The activity date itself can't be in the future or before the drive
-  // started. Compare on the date part only (the client sends "YYYY-MM-DD").
+  // started. The client sends "YYYY-MM-DD". Compare that to the Asia/Karachi
+  // calendar date: 00:00 PKT is 19:00Z the previous UTC date, and that UTC
+  // date is not the drive day.
   const activityDay = input.activityDate.slice(0, 10);
-  const todayDay = new Date(now).toISOString().slice(0, 10);
-  if (activityDay > todayDay) {
+  const todayDay = pktCalendarDate(now);
+  if (todayDay && activityDay > todayDay) {
     throw new Error("invalid_input");
   }
-  if (opp?.activity_start_at && activityDay < opp.activity_start_at.slice(0, 10)) {
+  const startDay = opp?.activity_start_at ? pktCalendarDate(opp.activity_start_at) : "";
+  if (startDay && activityDay < startDay) {
     throw new Error("invalid_input");
   }
 

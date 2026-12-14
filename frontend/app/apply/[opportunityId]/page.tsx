@@ -14,9 +14,9 @@ import {
   formatOpportunityDates,
 } from "@/lib/opportunityData";
 import {
+  canAcceptApplications,
   computeOpportunityStatus,
   formatApplicationDeadlinePkt,
-  isApplicationDeadlinePassed,
 } from "@/lib/opportunityStatus";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import ApplyLoading from "./loading";
@@ -250,8 +250,11 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
     deactivatedAt: opportunity.deactivated_at,
   });
 
-  const isDeadlinePassed = isApplicationDeadlinePassed(opportunity.application_deadline);
-  const isOpen = status === "open" || (status === "in_progress" && !isDeadlinePassed);
+  const isOpen = canAcceptApplications({
+    status,
+    applicationOpenAt: opportunity.application_open_at,
+    applicationDeadline: opportunity.application_deadline,
+  });
 
   const locationDisplay = opportunity.is_online
     ? "Online"
@@ -339,6 +342,15 @@ export default function ApplyPage({ params }: { params: Promise<{ opportunityId:
             <dt>Activity starts</dt>
             <dd id="as-start">
               {formatOpportunityDates(opportunity.activity_start_at)}
+            </dd>
+          </>
+        )}
+
+        {opportunity.activity_end_at && (
+          <>
+            <dt>Activity ends</dt>
+            <dd id="as-end">
+              {formatOpportunityDates(opportunity.activity_end_at)}
             </dd>
           </>
         )}

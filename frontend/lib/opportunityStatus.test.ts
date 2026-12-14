@@ -6,7 +6,11 @@ import {
   getOpportunityBadgeConfig,
   formatOpportunityDate,
   formatApplicationDeadlinePkt,
+  formatInstantPkt,
+  canAcceptApplications,
   isApplicationDeadlinePassed,
+  isBeforeApplicationOpen,
+  pktCalendarDate,
   isOpportunityLive,
   getOpportunityTier,
   isClosingSoon,
@@ -33,6 +37,37 @@ describe("computeOpportunityStatus", () => {
       statusOverride: null, applicationOpenAt: future, applicationDeadline: null,
       activityStartAt: null, activityEndAt: null, deactivatedAt: null,
     })).toBe("coming_soon");
+  });
+
+  it("is 'open' at the exact applications-open instant and 'coming_soon' before it", () => {
+    const openAt = "2026-12-10T19:00:00.000Z";
+    const inputs = {
+      statusOverride: null,
+      applicationOpenAt: openAt,
+      applicationDeadline: null,
+      activityStartAt: null,
+      activityEndAt: null,
+      deactivatedAt: null,
+    };
+    vi.spyOn(Date, "now").mockReturnValue(new Date(openAt).getTime());
+    try {
+      expect(computeOpportunityStatus(inputs)).toBe("open");
+      expect(isBeforeApplicationOpen(openAt, new Date(openAt).getTime())).toBe(false);
+      expect(canAcceptApplications({
+        status: "open",
+        applicationOpenAt: openAt,
+        now: new Date(openAt).getTime(),
+      })).toBe(true);
+      vi.spyOn(Date, "now").mockReturnValue(new Date(openAt).getTime() - 1);
+      expect(computeOpportunityStatus(inputs)).toBe("coming_soon");
+      expect(canAcceptApplications({
+        status: "open",
+        applicationOpenAt: openAt,
+        now: new Date(openAt).getTime() - 1,
+      })).toBe(false);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it("is 'open' with no other signal", () => {
@@ -189,6 +224,25 @@ describe("formatOpportunityDate", () => {
       computedStatus: "open",
       applicationDeadline: "2026-10-12T18:00:00Z",
     }, BASE_TIME)).toBe("12 Oct 2026, 11:00 PM PKT");
+  });
+
+  it("shows the applications-open time in PKT when the date is further out", () => {
+    expect(formatOpportunityDate({
+      computedStatus: "coming_soon",
+      applicationOpenAt: "2026-12-17T19:00:00.000Z",
+    }, new Date("2026-12-01T12:00:00Z").getTime())).toBe("18 Dec 2026, 12:00 AM PKT");
+  });
+
+  it("shows the drive end time in PKT when the drive is completed", () => {
+    expect(formatOpportunityDate({
+      computedStatus: "completed",
+      activityEndAt: "2026-12-20T18:59:59.000Z",
+    }, BASE_TIME)).toBe("20 Dec 2026, 11:59 PM PKT");
+  });
+
+  it("formats 12:00 AM PKT and keeps the PKT calendar date", () => {
+    expect(formatInstantPkt("2026-12-13T19:00:00.000Z")).toBe("14 Dec 2026, 12:00 AM PKT");
+    expect(pktCalendarDate("2026-12-13T19:00:00.000Z")).toBe("2026-12-14");
   });
 
   it("formats past deadline with PKT time for closed status", () => {

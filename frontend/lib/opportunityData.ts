@@ -2,6 +2,7 @@ import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import type { FormDefinition } from "./forms";
 import { isDisplayableLogo } from "./orgLogo";
 import { isPubliclyShareableOpportunity } from "./publicOpportunity";
+import { formatInstantPkt } from "./opportunityStatus";
 
 export interface OpportunityOrganization {
   id: string;
@@ -394,11 +395,7 @@ export function formatOrgInitials(name?: string | null): string {
 export function formatOpportunityDates(dateString?: string | null): string {
   if (!dateString) return "—";
   try {
-    return new Date(dateString).toLocaleDateString("en-GB", {
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-    });
+    return formatInstantPkt(dateString) || dateString;
   } catch {
     return dateString;
   }

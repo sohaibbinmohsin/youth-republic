@@ -21,12 +21,44 @@ export function isApplicationDeadlinePassed(
   return now > deadlineMs;
 }
 
+// True while the current instant is strictly before applications open.
+// Matches opportunity_status(): now() < application_open_at. The open
+// instant itself already accepts applications.
+export function isBeforeApplicationOpen(
+  openAt: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!openAt) return false;
+  const openMs = new Date(openAt).getTime();
+  if (Number.isNaN(openMs)) return false;
+  return now < openMs;
+}
+
+// Server and public site share this rule. A manual status of "open" still
+// cannot accept an application before application_open_at. in_progress
+// accepts until the deadline instant unless the caller requires a deadline
+// to be set (the noticeboard card does).
+export function canAcceptApplications(args: {
+  status: string;
+  applicationOpenAt?: string | null;
+  applicationDeadline?: string | null;
+  inProgressRequiresDeadline?: boolean;
+  now?: number;
+}): boolean {
+  const now = args.now ?? Date.now();
+  if (isBeforeApplicationOpen(args.applicationOpenAt, now)) return false;
+  if (args.status === "open") return true;
+  if (args.status !== "in_progress") return false;
+  if (args.inProgressRequiresDeadline && !args.applicationDeadline) return false;
+  return !isApplicationDeadlinePassed(args.applicationDeadline, now);
+}
+
 // Ports opportunity_status() from 0003_opportunities.sql
 export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   if (o.statusOverride) return o.statusOverride;
   const now = Date.now();
   if (o.deactivatedAt) return "closed";
-  if (o.applicationOpenAt && now < new Date(o.applicationOpenAt).getTime()) return "coming_soon";
+  if (isBeforeApplicationOpen(o.applicationOpenAt, now)) return "coming_soon";
   if (o.activityStartAt && now >= new Date(o.activityStartAt).getTime() &&
       (!o.activityEndAt || now <= new Date(o.activityEndAt).getTime())) return "in_progress";
   if (o.activityEndAt && now > new Date(o.activityEndAt).getTime()) return "completed";

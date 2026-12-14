@@ -1,7 +1,7 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 import { staffHasPermission, type StaffClaims } from "../_shared/verifyStaffToken.ts";
 import { opportunityListScope } from "../_shared/opportunityChapter.ts";
-import { getOpportunityTier, isApplicationDeadlinePassed, isClosingSoon } from "../_shared/opportunityStatus.ts";
+import { getOpportunityTier, isApplicationDeadlinePassed, isBeforeApplicationOpen, isClosingSoon } from "../_shared/opportunityStatus.ts";
 
 export interface ListOpportunitiesInput {
   organizationId?: string;
@@ -69,7 +69,7 @@ export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   if (o.statusOverride) return o.statusOverride;
   const now = Date.now();
   if (o.deactivatedAt) return "closed";
-  if (o.applicationOpenAt && now < new Date(o.applicationOpenAt).getTime()) return "coming_soon";
+  if (isBeforeApplicationOpen(o.applicationOpenAt, now)) return "coming_soon";
   if (o.activityStartAt && now >= new Date(o.activityStartAt).getTime() &&
       (!o.activityEndAt || now <= new Date(o.activityEndAt).getTime())) return "in_progress";
   if (o.activityEndAt && now > new Date(o.activityEndAt).getTime()) return "completed";

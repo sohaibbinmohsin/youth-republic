@@ -6,6 +6,11 @@ import {
 } from "../_shared/verifyStaffToken.ts";
 import { validateFormDefinition } from "../_shared/forms.ts";
 import { normalizeApplicationDeadline } from "../_shared/applicationDeadline.ts";
+import {
+  normalizeActivityEndAt,
+  normalizeActivityStartAt,
+  normalizeApplicationOpenAt,
+} from "../_shared/driveSchedule.ts";
 
 export interface CreateOpportunityInput {
   organizationId: string;
@@ -62,10 +67,10 @@ export async function createOpportunity(
     city,
     venue,
     is_online: isOnline,
-    application_open_at: input.applicationOpenAt ?? null,
+    application_open_at: normalizeApplicationOpenAt(input.applicationOpenAt),
     application_deadline: normalizeApplicationDeadline(input.applicationDeadline),
-    activity_start_at: input.activityStartAt ?? null,
-    activity_end_at: input.activityEndAt ?? null,
+    activity_start_at: normalizeActivityStartAt(input.activityStartAt),
+    activity_end_at: normalizeActivityEndAt(input.activityEndAt),
     about: input.about ?? null,
     duties: input.duties ?? [],
     eligibility: input.eligibility ?? [],

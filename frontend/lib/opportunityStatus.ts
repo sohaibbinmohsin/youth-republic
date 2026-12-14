@@ -24,9 +24,42 @@ export function isApplicationDeadlinePassed(
   return now > deadlineMs;
 }
 
+// True while the current instant is strictly before applications open.
+// Matches opportunity_status(): now() < application_open_at, and the
+// backend helper in functions/_shared/opportunityStatus.ts. The open
+// instant itself already accepts applications.
+export function isBeforeApplicationOpen(
+  openAt: string | null | undefined,
+  now = Date.now(),
+): boolean {
+  if (!openAt) return false;
+  const openMs = new Date(openAt).getTime();
+  if (Number.isNaN(openMs)) return false;
+  return now < openMs;
+}
+
+// Keep in lockstep with canAcceptApplications() in
+// functions/_shared/opportunityStatus.ts. The noticeboard card passes
+// inProgressRequiresDeadline so an in-progress drive with no deadline
+// stays closed there.
+export function canAcceptApplications(args: {
+  status: string;
+  applicationOpenAt?: string | null;
+  applicationDeadline?: string | null;
+  inProgressRequiresDeadline?: boolean;
+  now?: number;
+}): boolean {
+  const now = args.now ?? Date.now();
+  if (isBeforeApplicationOpen(args.applicationOpenAt, now)) return false;
+  if (args.status === "open") return true;
+  if (args.status !== "in_progress") return false;
+  if (args.inProgressRequiresDeadline && !args.applicationDeadline) return false;
+  return !isApplicationDeadlinePassed(args.applicationDeadline, now);
+}
+
 // "14 Dec 2026, 11:59 PM PKT". Always Asia/Karachi, so server render and
-// the browser show the same close time.
-export function formatApplicationDeadlinePkt(dateString: string): string {
+// the browser show the same clock time.
+export function formatInstantPkt(dateString: string): string {
   const date = new Date(dateString);
   if (Number.isNaN(date.getTime())) return "";
   const parts = new Intl.DateTimeFormat("en-GB", {
@@ -45,6 +78,31 @@ export function formatApplicationDeadlinePkt(dateString: string): string {
   return `${value("day")} ${month} ${value("year")}, ${value("hour")}:${value("minute")} ${dayPeriod} PKT`;
 }
 
+export function formatApplicationDeadlinePkt(dateString: string): string {
+  return formatInstantPkt(dateString);
+}
+
+// "YYYY-MM-DD" in Asia/Karachi. Matches pktCalendarDate() in
+// functions/_shared/driveSchedule.ts. 00:00 PKT is 19:00Z the previous
+// UTC date; the drive day is the PKT date.
+export function pktCalendarDate(instant: string | number | Date): string {
+  const date = instant instanceof Date ? instant : new Date(instant);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: PKT_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? "";
+  const year = value("year");
+  const month = value("month");
+  const day = value("day");
+  if (!year || !month || !day) return "";
+  return `${year}-${month}-${day}`;
+}
+
 // Ports the same logic as the backend's own opportunity_status() SQL
 // function (0003_opportunities.sql) — kept in lockstep with that function
 // and with the admin portal's own independent port of it if either changes.
@@ -52,7 +110,7 @@ export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
   if (o.statusOverride) return o.statusOverride;
   const now = Date.now();
   if (o.deactivatedAt) return "closed";
-  if (o.applicationOpenAt && now < new Date(o.applicationOpenAt).getTime()) return "coming_soon";
+  if (isBeforeApplicationOpen(o.applicationOpenAt, now)) return "coming_soon";
   if (o.activityStartAt && now >= new Date(o.activityStartAt).getTime() &&
       (!o.activityEndAt || now <= new Date(o.activityEndAt).getTime())) return "in_progress";
   if (o.activityEndAt && now > new Date(o.activityEndAt).getTime()) return "completed";
@@ -151,15 +209,7 @@ export function formatOpportunityDate(
 ): string | null {
   const status = opp.computedStatus ?? "open";
 
-  const formatDateWithYear = (dateStr: string): string => {
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return "";
-    return d.toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-    });
-  };
+  const formatDateWithYear = (dateStr: string): string => formatInstantPkt(dateStr);
 
   const checkRelativeDate = (targetDateStr: string, prefix: "Closes" | "Opens"): string | null => {
     const target = new Date(targetDateStr);
