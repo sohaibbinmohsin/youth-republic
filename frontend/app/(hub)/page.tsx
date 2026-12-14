@@ -58,6 +58,7 @@ export default function Home() {
               organizationName: org.name ?? "Youth Republic Partner",
               organizationLogoUrl: org.logo_url ?? null,
               organizationBrandColor: org.brand_color ?? null,
+              chapterId: row.chapter_id ?? null,
               chapterName: ch?.name ?? null,
               chapterLogoUrl: ch?.logo_url ?? null,
               computedStatus: computeOpportunityStatus({
