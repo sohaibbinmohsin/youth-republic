@@ -407,6 +407,30 @@ describe("PortfolioPage", () => {
     localStorage.clear();
   });
 
+  it("ignores browser drafts scoped to a different authUserId", async () => {
+    const user = userEvent.setup();
+    localStorage.setItem(
+      "yr_apply_draft_89942817-bbab-4490-980c-a62e47364206_other-user-999",
+      JSON.stringify({ answers: { motivation: "Other user's draft" } }),
+    );
+
+    vi.mocked(getBrowserSupabaseClient).mockReturnValue(
+      mockSupabase({
+        volunteer: { id: "vol-1", full_name: "Aisha Khan", city: "Lahore", institution: "LUMS", created_at: "2026-01-15T00:00:00Z" },
+        totalVerifiedHours: 0,
+        applications: [],
+      }) as never,
+    );
+
+    render(<PortfolioPage />);
+    await waitFor(() => expect(screen.getByText("Aisha Khan")).toBeInTheDocument());
+
+    await user.click(screen.getByRole("button", { name: "Applications" }));
+
+    expect(screen.queryByText("Riverbank Cleanup")).not.toBeInTheDocument();
+    localStorage.clear();
+  });
+
   it("[6] shows programme cards and chronological activity sessions under Impact tab", async () => {
     vi.mocked(getBrowserSupabaseClient).mockReturnValue(
       mockSupabase({

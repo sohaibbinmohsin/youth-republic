@@ -95,7 +95,7 @@ describe("AppShell", () => {
     expect(credit).toHaveAttribute("target", "_blank");
     expect(credit).toHaveClass("mohsin-credit");
     const birdImg = credit.querySelector("img");
-    expect(birdImg).toHaveAttribute("src", "/assets/mohsin-project-logo.svg");
+    expect(birdImg).toHaveAttribute("src", "/assets/mohsin-project-white-bird.png");
   });
 
   it("renders a Support link that opens the visitor's mail client", () => {

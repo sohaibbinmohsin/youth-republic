@@ -426,15 +426,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   className="mohsin-credit"
                 >
                   <strong>The Mohsin Project</strong>
-                  <span
-                    className="inline-flex items-center justify-center rounded bg-white/95 px-1 py-0.5"
-                  >
-                    <img
-                      src="/assets/mohsin-project-logo.svg"
-                      alt=""
-                      style={{ height: "14px", width: "auto", display: "block" }}
-                    />
-                  </span>
+                  <img
+                    src="/assets/mohsin-project-white-bird.png"
+                    alt=""
+                    style={{ height: "18px", width: "auto", display: "inline-block", verticalAlign: "middle" }}
+                  />
                 </a>
               </p>
             </div>

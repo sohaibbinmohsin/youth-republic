@@ -443,7 +443,9 @@ export default function PortfolioPage() {
             for (let i = 0; i < localStorage.length; i++) {
               const key = localStorage.key(i);
               if (!key || !key.startsWith("yr_apply_draft_")) continue;
-              const oppId = key.replace("yr_apply_draft_", "").split("_")[0];
+              const [oppId, ...ownerParts] = key.replace("yr_apply_draft_", "").split("_");
+              const draftOwnerId = ownerParts.join("_");
+              if (draftOwnerId && draftOwnerId !== authUserId) continue;
               if (!oppId || knownOppIds.has(oppId)) continue;
               knownOppIds.add(oppId);
 
