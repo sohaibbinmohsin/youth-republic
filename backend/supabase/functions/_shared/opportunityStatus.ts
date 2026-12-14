@@ -70,6 +70,11 @@ export function getOpportunityTier(
   opp: { computedStatus: string; applicationDeadline?: string | null },
   now = Date.now(),
 ): number {
+  // Tier 0: Pending approval drives appear first, even before open drives
+  if (opp.computedStatus === "pending_approval") {
+    return 0;
+  }
+
   const isDeadlinePassed = isApplicationDeadlinePassed(opp.applicationDeadline, now);
   const isAcceptingApplications =
     (opp.computedStatus === "open" && !isDeadlinePassed) ||

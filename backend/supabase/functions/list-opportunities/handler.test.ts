@@ -490,3 +490,18 @@ Deno.test("listOpportunitiesPublic excludes non-public statuses before range() s
   assertEquals(page2.total, 2);
   assertEquals(page2.opportunities.map((o) => o.id), ["o-pub-2"]);
 });
+
+Deno.test("listOpportunities sorts pending_approval drives first before open drives", async () => {
+  const db = makeDb({
+    organizations: [{ id: "org-1", name: "Org One", slug: "org-one" }],
+    opportunities: [
+      { id: "o-open", organization_id: "org-1", name: "Open Drive", type: "community", status_override: "open", deactivated_at: null, created_at: "2026-01-05" },
+      { id: "o-pending", organization_id: "org-1", name: "Pending Drive", type: "community", status_override: "pending_approval", deactivated_at: null, created_at: "2026-01-01" },
+      { id: "o-draft", organization_id: "org-1", name: "Draft Drive", type: "community", status_override: "draft", deactivated_at: null, created_at: "2026-01-06" },
+    ],
+    participation: [],
+  });
+
+  const result = await listOpportunities(db, claims("org-1"), { organizationId: "org-1" });
+  assertEquals(result.opportunities.map((o) => o.id), ["o-pending", "o-open", "o-draft"]);
+});
