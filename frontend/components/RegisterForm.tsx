@@ -5,6 +5,8 @@ import { useState, useEffect, useRef } from "react";
 import { CustomSelect } from "@/components/CustomSelect";
 
 import { registerVolunteer, ValidationError, type RegisterVolunteerPayload } from "@/lib/edgeFunctions";
+import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
+import { getOAuthAvatarUrl } from "@/lib/oauthAvatar";
 import { isMinor } from "@/lib/ageUtils";
 import { formatPhoneNumber } from "@/lib/phoneUtils";
 import { formatCnic, isValidCnic } from "@/lib/cnicUtils";
@@ -404,6 +406,14 @@ export function RegisterForm({
       const emergencyName = form.emergencyContactName.trim();
       const emergencyPhone = form.emergencyContactPhone.trim();
       const trimmedBranch = form.institutionBranch.trim();
+      let oauthAvatar: string | null = null;
+      try {
+        const { data: sessionData } = await getBrowserSupabaseClient().auth.getSession();
+        oauthAvatar = getOAuthAvatarUrl(sessionData?.session?.user);
+      } catch {
+        oauthAvatar = null;
+      }
+
       const payload: RegisterVolunteerPayload = {
         fullName: form.fullName.trim(),
         email: form.email.trim(),
@@ -423,6 +433,7 @@ export function RegisterForm({
           ? { physicalVerification: Boolean(physicalVerification && !resolvedAttachmentId) }
           : {}),
         emergencyContact: { name: emergencyName, phone: emergencyPhone },
+        ...(oauthAvatar ? { profilePictureUrl: oauthAvatar } : {}),
         ...(showGuardianFields
           ? {
               guardianName: guardian.guardianName.trim(),

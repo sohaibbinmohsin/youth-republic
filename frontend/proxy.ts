@@ -33,6 +33,15 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(new URL(recoveryRedirect, request.url));
   }
 
+  const rootOAuthCode = pathname === "/" ? request.nextUrl.searchParams.get("code") : null;
+  if (rootOAuthCode) {
+    const confirmUrl = new URL("/auth/confirm", request.url);
+    confirmUrl.searchParams.set("flow", "oauth");
+    confirmUrl.searchParams.set("next", request.nextUrl.searchParams.get("next") || "/");
+    confirmUrl.searchParams.set("code", rootOAuthCode);
+    return NextResponse.redirect(confirmUrl);
+  }
+
   const pendingCookies: PendingCookie[] = [];
   const response = NextResponse.next({ request });
   const supabase = createServerClient(supabaseUrl, supabaseKey, {

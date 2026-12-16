@@ -23,7 +23,8 @@ import { PortfolioDateOfBirthField } from "@/components/PortfolioDateOfBirthFiel
 import { OFFICIAL_DOCUMENT_HINT } from "@/components/OfficialDocumentHint";
 import { PhotoLightbox, useBodyScrollLock } from "@/components/PhotoLightbox";
 import { isMinor } from "@/lib/ageUtils";
-import { getAttachment, getIdentityDocumentOnFile, getVolunteerPortfolio } from "@/lib/edgeFunctions";
+import { getAttachment, getIdentityDocumentOnFile, getVolunteerPortfolio, updateProfileField } from "@/lib/edgeFunctions";
+import { getOAuthAvatarUrl } from "@/lib/oauthAvatar";
 import { PROTOTYPE_SEED_OPPORTUNITIES } from "@/lib/opportunityData";
 import { OrgAvatar } from "@/components/OrgAvatar";
 import { AvatarUpload } from "@/components/AvatarUpload";
@@ -377,6 +378,7 @@ export default function PortfolioPage() {
     const authUserId = sessionData.session.user.id;
     const sessionEmail = sessionData.session.user.email ?? "";
     const sessionMetaName = (sessionData.session.user.user_metadata?.full_name as string) ?? "";
+    const oauthAvatar = getOAuthAvatarUrl(sessionData.session.user);
 
     let volunteerRow: any = null;
     try {
@@ -499,10 +501,19 @@ export default function PortfolioPage() {
     }
 
     if (volunteerRow) {
+      const effectiveAvatar = volunteerRow.profile_picture_url || oauthAvatar;
       setVolunteer({
         ...volunteerRow,
+        profile_picture_url: effectiveAvatar,
         volunteer_code: formatYrCode(volunteerRow.volunteer_code, authUserId),
       } as VolunteerProfile);
+
+      if (!volunteerRow.profile_picture_url && oauthAvatar) {
+        void updateProfileField(
+          { fieldName: "profile_picture_url", newValue: oauthAvatar },
+          sessionData.session.access_token,
+        ).catch(() => {});
+      }
 
       // Don't block the rest of the portfolio on this read. A later loadAll
       // bumps the request id so a slow response cannot overwrite a newer one.
@@ -710,6 +721,7 @@ export default function PortfolioPage() {
         institution: "Youth Republic",
         status: "pending_verification",
         created_at: sessionData.session.user.created_at || new Date().toISOString(),
+        profile_picture_url: oauthAvatar,
         is_unregistered: true,
       });
       setTotalVerifiedHours(0);

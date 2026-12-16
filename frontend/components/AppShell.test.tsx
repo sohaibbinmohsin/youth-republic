@@ -275,6 +275,47 @@ describe("AppShell", () => {
     expect(img).toHaveAttribute("alt", "Hamza Ahmed");
   });
 
+  it("falls back to Google OAuth avatar when volunteer profile_picture_url is missing", async () => {
+    mockGetSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          user: {
+            id: "user-oauth-1",
+            email: "sara@gmail.com",
+            user_metadata: {
+              full_name: "Sara Ali",
+              avatar_url: "https://lh3.googleusercontent.com/a/sara-photo",
+            },
+          },
+        },
+      },
+    });
+    mockFrom.mockReturnValueOnce({
+      select: vi.fn().mockReturnValue({
+        eq: vi.fn().mockReturnValue({
+          maybeSingle: vi.fn().mockResolvedValue({
+            data: {
+              full_name: "Sara Ali",
+              profile_picture_url: null,
+            },
+          }),
+        }),
+      }),
+    });
+
+    render(
+      <AppShell>
+        <p>content</p>
+      </AppShell>,
+    );
+
+    const photoBtn = await screen.findByRole("button", { name: "User menu" });
+    expect(photoBtn).toHaveClass("avatar-photo-btn");
+    const img = photoBtn.querySelector("img");
+    expect(img).toBeInTheDocument();
+    expect(img).toHaveAttribute("src", "https://lh3.googleusercontent.com/a/sara-photo");
+  });
+
   it("updates header bubble dynamically when volunteer-avatar-updated window event fires", async () => {
     mockGetSession.mockResolvedValueOnce({
       data: {
