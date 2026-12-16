@@ -66,6 +66,7 @@ export interface RegisterVolunteerPayload {
   guardianContact?: string;
   guardianConsent?: boolean;
   emergencyContact?: { name: string; phone: string };
+  profilePictureUrl?: string | null;
 }
 export interface RegisterVolunteerResponse {
   volunteerId: string;

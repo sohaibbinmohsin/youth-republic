@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { getBrowserSupabaseClient } from "@/lib/supabase/browserClient";
 import { getCoolName, getAvatarInitials } from "@/lib/coolNames";
 import { recordReturnUrl, isValidReturnUrl } from "@/lib/returnUrl";
+import { getOAuthAvatarUrl } from "@/lib/oauthAvatar";
 import { PasswordResetLockProvider } from "@/components/PasswordResetLock";
 import {
   authCallbackAction,
@@ -56,6 +57,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       } catch {
         fullName = null;
         profilePictureUrl = null;
+      }
+
+      if (!profilePictureUrl) {
+        profilePictureUrl = getOAuthAvatarUrl(user as { user_metadata?: { avatar_url?: unknown; picture?: unknown } });
       }
 
       const email = user.email ?? null;

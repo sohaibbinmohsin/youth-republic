@@ -22,6 +22,7 @@ export interface RegisterVolunteerInput {
   guardianContact?: string;
   guardianConsent?: boolean;
   emergencyContact?: { name?: string; phone?: string } | null;
+  profilePictureUrl?: string | null;
 }
 
 function normalizeEmergencyContact(
@@ -135,6 +136,11 @@ export async function registerVolunteer(
     }
   }
 
+  const trimmedAvatar =
+    typeof input.profilePictureUrl === "string" && input.profilePictureUrl.trim().startsWith("https://")
+      ? input.profilePictureUrl.trim()
+      : null;
+
   const { data, error } = await supabase
     .from("volunteers")
     .insert({
@@ -157,6 +163,7 @@ export async function registerVolunteer(
       guardian_contact: input.guardianContact ?? null,
       guardian_consent_at: input.guardianConsent ? new Date().toISOString() : null,
       emergency_contact: normalizeEmergencyContact(input.emergencyContact),
+      ...(trimmedAvatar ? { profile_picture_url: trimmedAvatar } : {}),
     })
     .select("id, volunteer_code")
     .single();
