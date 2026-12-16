@@ -76,6 +76,41 @@ describe("computeOpportunityStatus", () => {
       activityStartAt: null, activityEndAt: null, deactivatedAt: null,
     })).toBe("open");
   });
+
+  it("lets schedule dates close/progress/complete a drive when statusOverride is 'open'", () => {
+    const now = new Date("2026-12-16T17:00:00Z").getTime();
+    vi.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      expect(computeOpportunityStatus({
+        statusOverride: "open",
+        applicationOpenAt: null,
+        applicationDeadline: "2026-12-15T18:59:00.000Z",
+        activityStartAt: null,
+        activityEndAt: null,
+        deactivatedAt: null,
+      })).toBe("closed");
+
+      expect(computeOpportunityStatus({
+        statusOverride: "open",
+        applicationOpenAt: null,
+        applicationDeadline: "2026-12-15T18:59:00.000Z",
+        activityStartAt: "2026-12-15T19:00:00.000Z",
+        activityEndAt: "2026-12-17T18:59:00.000Z",
+        deactivatedAt: null,
+      })).toBe("in_progress");
+
+      expect(computeOpportunityStatus({
+        statusOverride: "open",
+        applicationOpenAt: null,
+        applicationDeadline: "2026-12-15T18:59:00.000Z",
+        activityStartAt: "2026-12-15T19:00:00.000Z",
+        activityEndAt: "2026-12-16T16:00:00.000Z",
+        deactivatedAt: null,
+      })).toBe("completed");
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
 
 describe("isOpportunityLive", () => {

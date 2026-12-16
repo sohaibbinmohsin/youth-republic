@@ -231,6 +231,7 @@ Deno.test("computeOpportunityStatus stays open at 23:59 PKT and closes after tha
     assertEquals(computeOpportunityStatus(inputs), "open");
     Date.now = () => Date.parse(deadline) + 1;
     assertEquals(computeOpportunityStatus(inputs), "closed");
+    assertEquals(computeOpportunityStatus({ ...inputs, statusOverride: "open" }), "closed");
   } finally {
     Date.now = realNow;
   }

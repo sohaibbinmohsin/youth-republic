@@ -117,6 +117,36 @@ describe("NoticeboardHub", () => {
     expect(titles[6]).toBe("Completed Beach Cleanup");
   });
 
+  it("places an opportunity with computedStatus 'open' and a passed deadline in the closed tier before completed drives", () => {
+    const opps: OpportunityItem[] = [
+      {
+        id: "opp-completed",
+        name: "Completed Drive",
+        type: "community",
+        location: "Lahore",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        computedStatus: "completed",
+        createdAt: "2026-09-06T10:00:00Z",
+      },
+      {
+        id: "opp-open-expired",
+        name: "Expired Open Override Drive",
+        type: "community",
+        location: "Lahore",
+        organizationId: "org-1",
+        organizationName: "Rizq",
+        computedStatus: "open",
+        applicationDeadline: "2026-09-05T12:00:00Z",
+        createdAt: "2026-09-04T10:00:00Z",
+      },
+    ];
+
+    render(<NoticeboardHub initialOpportunities={opps} />);
+    const titles = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent?.trim());
+    expect(titles).toEqual(["Expired Open Override Drive", "Completed Drive"]);
+  });
+
   it("filters to only opportunities closing in < 5 days when Closing soon sort is selected, ordered by closest deadline first", () => {
     render(<NoticeboardHub initialOpportunities={sampleOpportunities} />);
 

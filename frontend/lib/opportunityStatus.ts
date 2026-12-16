@@ -51,10 +51,11 @@ export function canAcceptApplications(args: {
 }): boolean {
   const now = args.now ?? Date.now();
   if (isBeforeApplicationOpen(args.applicationOpenAt, now)) return false;
+  if (isApplicationDeadlinePassed(args.applicationDeadline, now)) return false;
   if (args.status === "open") return true;
   if (args.status !== "in_progress") return false;
   if (args.inProgressRequiresDeadline && !args.applicationDeadline) return false;
-  return !isApplicationDeadlinePassed(args.applicationDeadline, now);
+  return true;
 }
 
 // "14 Dec 2026, 11:59 PM PKT". Always Asia/Karachi, so server render and
@@ -106,10 +107,13 @@ export function pktCalendarDate(instant: string | number | Date): string {
 }
 
 // Ports the same logic as the backend's own opportunity_status() SQL
-// function (0003_opportunities.sql) — kept in lockstep with that function
-// and with the admin portal's own independent port of it if either changes.
+// function (0003_opportunities.sql / 0041_opportunity_status_open_override_schedule.sql) —
+// kept in lockstep with that function and with the admin portal.
+// Note: status_override = 'open' marks a drive as published/approved and
+// still lets schedule dates (open_at, deadline, activity_start/end) advance
+// its lifecycle.
 export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
-  if (o.statusOverride) return o.statusOverride;
+  if (o.statusOverride && o.statusOverride !== "open") return o.statusOverride;
   const now = Date.now();
   if (o.deactivatedAt) return "closed";
   if (isBeforeApplicationOpen(o.applicationOpenAt, now)) return "coming_soon";
@@ -183,6 +187,9 @@ export function getOpportunityBadgeConfig(
 
   switch (status) {
     case "open":
+      if (isAcceptingApplications === false) {
+        return { label: "Applications Closed", pillClass: "pill--neu" };
+      }
       return { label: "Applications Open", pillClass: "pill--pos" };
     case "coming_soon":
       return { label: "Coming Soon", pillClass: "pill--pend" };
@@ -309,8 +316,8 @@ export function getOpportunityTier(
   if (opp.computedStatus === "in_progress") {
     return 3;
   }
-  // Tier 4: Applications closed (not in progress)
-  if (opp.computedStatus === "closed") {
+  // Tier 4: Applications closed (not in progress), including an 'open' status whose deadline passed
+  if (opp.computedStatus === "closed" || opp.computedStatus === "open") {
     return 4;
   }
   // Tier 5: Drive completed
