@@ -261,6 +261,17 @@ Deno.test("rejects an application when application deadline has passed", async (
     Error,
     "opportunity_unavailable",
   );
+  await assertRejects(
+    () =>
+      applyToOpportunity(sb({ statusOverride: "open", applicationDeadline: "2020-01-01T00:00:00Z" }), {
+        volunteerId: "v1",
+        authUserId: "u1",
+        opportunityId: "opp1",
+        answers: { why: "I care", consent: true },
+      }),
+    Error,
+    "opportunity_unavailable",
+  );
 });
 
 Deno.test("rejects referenced attachments that are not this user's ready application files", async () => {

@@ -66,7 +66,7 @@ export interface OpportunityStatusInputs {
 // doesn't need N round-trip RPC calls. Keep this in lockstep with that SQL
 // function if its logic ever changes.
 export function computeOpportunityStatus(o: OpportunityStatusInputs): string {
-  if (o.statusOverride) return o.statusOverride;
+  if (o.statusOverride && o.statusOverride !== "open") return o.statusOverride;
   const now = Date.now();
   if (o.deactivatedAt) return "closed";
   if (isBeforeApplicationOpen(o.applicationOpenAt, now)) return "coming_soon";

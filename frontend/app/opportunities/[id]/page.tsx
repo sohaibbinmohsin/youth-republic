@@ -385,7 +385,7 @@ export default async function OpportunityDetailPage({ params }: { params: Promis
               </>
             )}
 
-            {status === "closed" && (
+            {(status === "closed" || (status === "open" && !isAcceptingApplications)) && (
               <>
                 <button
                   type="button"

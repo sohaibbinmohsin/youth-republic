@@ -154,6 +154,27 @@ describe("OpportunityDetailPage - Mobile Sticky Action Bar", () => {
     expect(screen.getByText("14 Dec 2026, 11:59 PM PKT")).toBeInTheDocument();
     vi.useRealTimers();
   });
+
+  it("closes applications after the deadline even when status_override is 'open'", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-16T17:00:00Z"));
+    vi.mocked(fetchOpportunityServer).mockResolvedValueOnce({
+      id: "bulcathon",
+      name: "BULCATHON 2026",
+      type: "community",
+      status_override: "open",
+      application_deadline: "2026-12-15T18:59:00.000Z",
+      activity_start_at: "2026-12-18T19:00:00.000Z",
+      organizations: { name: "Rizq", brand_color: "#8A7A10", logo_url: null },
+    } as unknown as OpportunityDetailRow);
+
+    const jsx = await OpportunityDetailPage({ params: Promise.resolve({ id: "bulcathon" }) });
+    render(jsx);
+
+    expect(screen.getAllByText("Applications Closed").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Apply" })).not.toBeInTheDocument();
+    vi.useRealTimers();
+  });
 });
 
 describe("OpportunityDetailPage key details", () => {
